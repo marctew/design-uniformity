@@ -2,6 +2,19 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, and the caching headers in APP-STANDARD 12.
 
+## v1.23 (2026-12-02): printing with the theme on System
+
+`partials/theme_head.html` reloaded the page when `prefers-color-scheme` flipped. Chrome previews prints in the light scheme, so on a dark OS the print dialog shut as soon as it opened, on every page of every app set to System. Found in SafeHarbour. The inline script changed, so every app's CSP hash changed too. None hard-codes it: SafeHarbour, Control Room, Muddy Paws, Box Office, HomeForm and Layer Lapse work it out at startup, and the rest don't hash this script.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| SafeHarbour (464) | 2026-12-02 | v1.23 (d3a789e, updater, Check now) | Restarted by the updater; the live CSP carries the new hash, not the old one. | None. |
+| Control Room (996) | 2026-12-02 | v1.23 (d4ee671, by hand) | `theme_head.html` only (it was v1.22's byte for byte), deployed with `update.sh --if-idle`; new hash in the CSP. | Still no design updater. |
+| Layer Lapse (510) | 2026-12-02 | v1.23 (a3baa0f, by hand) | As Control Room. | Still no design updater. |
+| The other updater apps | – | v1.23 tonight | They take it in their nightly check (02:30 plus up to 2 hours), or with Check now. | Check each is on v1.23 tomorrow. |
+
+The `v1.23` and `stable` tags were pushed from the PC: a Claude cloud session can push branches here but not tags.
+
 ## v1.22 (2026-11-13): glyph size with plain CSS
 
 | App | Date | Release | Fixed | Left |
