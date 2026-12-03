@@ -11,7 +11,8 @@ Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a 
 | SafeHarbour (464) | 2026-12-02 | v1.23 (d3a789e, updater, Check now) | Restarted by the updater; the live CSP carries the new hash, not the old one. | None. |
 | Control Room (996) | 2026-12-02 | v1.23 (d4ee671, by hand) | `theme_head.html` only (it was v1.22's byte for byte), deployed with `update.sh --if-idle`; new hash in the CSP. | Still no design updater. |
 | Layer Lapse (510) | 2026-12-02 | v1.23 (a3baa0f, by hand) | As Control Room. | Still no design updater. |
-| The other updater apps | – | v1.23 tonight | They take it in their nightly check (02:30 plus up to 2 hours), or with Check now. | Check each is on v1.23 tomorrow. |
+| The other updater apps | 2026-12-03 | v1.23 (updater, nightly) | All on v1.23 and healthy by 04:28: Docket 02:30, Binge Stats 02:31, Box Office 02:37, The Back Room 02:42, HomeForm 03:27, Muddy Paws 03:59, Vital Signs 04:10, PodBridge 04:17, Encore 04:28. No rollbacks. | None. |
+| claude-ops (995) | – | not updated | Updated by hand only (APP-STANDARD 8); Marc reviews and deploys. | `theme_head.html` to v1.23 when claude-ops next gets design files. |
 
 The `v1.23` and `stable` tags were pushed from the PC: a Claude cloud session can push branches here but not tags.
 
