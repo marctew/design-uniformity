@@ -53,7 +53,7 @@ What goes wrong today:
 | Capital One UK | credit card | Enable Banking | As above. Check whether it reports a credit limit. |
 | Zable | credit card | **CSV import or manual balance entry** | Probably not on Open Banking. Builder checks Enable Banking's list first. |
 
-**How Marc uses them (5 Dec 2026):** pay goes into the **Monzo current account**, which is the spending account. He clears **Capital One and Zable in full** each month. He uses **Monzo Flex** and doesn't clear it at the moment. Chase's role wasn't stated, so it isn't counted in safe to spend by default; one switch in Settings changes that.
+**How Marc uses them (5 Dec 2026):** pay goes into the **Monzo current account**, which is the spending account. He clears **Capital One and Zable in full** each month. He uses **Monzo Flex** and doesn't clear it at the moment. **Chase** is usually empty: Marc moves money into it from Monzo for big purchases, for Chase's cashback. So a Monzo → Chase transfer is internal (not spending), the purchase on Chase is the spending and is categorised as normal, and Chase's balance is money already set aside, so it isn't counted in safe to spend (a Settings switch changes that). Chase cashback goes in its own **Cashback** category, counted as income.
 
 **Monzo Flex** is credit on his file, so it's treated as a credit account throughout: utilisation, due dates, the debt plan and the lump-sum planner. Flex is instalment plans (some interest-free, some not) collected automatically from the current account each month, not a revolving minimum payment. **Builder checks** whether the Monzo API returns the Flex account, its balance, limit and instalments; if not, Flex is a manual account (balance, limit, monthly payment, APR per plan) that Marc updates.
 
