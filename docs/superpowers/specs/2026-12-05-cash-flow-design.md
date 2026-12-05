@@ -48,10 +48,14 @@ What goes wrong today:
 
 | Account | Type | How | Notes |
 |---|---|---|---|
-| Monzo | current account, pots, maybe Flex | Monzo developer API (OAuth) | Re-approve in the Monzo app every 90 days. Full history is only available for 5 minutes after each approval, then just the last 90 days. |
+| Monzo | current account (pay lands here), pots, Flex | Monzo developer API (OAuth) | Re-approve in the Monzo app every 90 days. Full history is only available for 5 minutes after each approval, then just the last 90 days. |
 | Chase UK | current/saver | Enable Banking (Open Banking AIS) | Consent lasts about 90 days (set by the bank). A new consent usually returns at least 90 days of history. |
 | Capital One UK | credit card | Enable Banking | As above. Check whether it reports a credit limit. |
 | Zable | credit card | **CSV import or manual balance entry** | Probably not on Open Banking. Builder checks Enable Banking's list first. |
+
+**How Marc uses them (5 Dec 2026):** pay goes into the **Monzo current account**, which is the spending account. He clears **Capital One and Zable in full** each month. He uses **Monzo Flex** and doesn't clear it at the moment. Chase's role wasn't stated, so it isn't counted in safe to spend by default; one switch in Settings changes that.
+
+**Monzo Flex** is credit on his file, so it's treated as a credit account throughout: utilisation, due dates, the debt plan and the lump-sum planner. Flex is instalment plans (some interest-free, some not) collected automatically from the current account each month, not a revolving minimum payment. **Builder checks** whether the Monzo API returns the Flex account, its balance, limit and instalments; if not, Flex is a manual account (balance, limit, monthly payment, APR per plan) that Marc updates.
 
 - **Enable Banking** needs an app registered in its control panel with an RSA key pair (requests are signed JWTs) and a redirect URL. Its free tier covers personal use with your own accounts. The private key is a secret (secretbox, `APP-STANDARD.md` 11).
 - **Tunnel exposure:** none needed for version 1. Monzo is polled (5.1), so no inbound webhook. OAuth redirects come back to the browser, so a LAN or Tailscale URL works if each provider accepts it as a redirect URL. **Builder checks:** Enable Banking may insist on `https`. If so, either put the app on the tunnel (with section 13's rules and the login), or use a Tailscale HTTPS name.
@@ -92,8 +96,8 @@ Background jobs start in `start_workers()`, each with a `"running"` flag listed 
 
 - **Payday:** Marc sets the rule (for example "last working day of the month", or a fixed date with weekend/bank-holiday handling) and which account his pay lands in. Bank holidays come from the GOV.UK bank holidays JSON, cached.
 - **Safe to spend** = balance of the spending account(s), minus bills due before the next payday that come out of those accounts, minus the minimum (or planned) card payments due before payday, minus whatever's left of this week's food budget and the remaining weeks' food budgets until payday.
-- **Which balances count:** only accounts Marc marks as "spending" in Settings. Pots and savers are excluded unless he marks them.
-- **Card spending** *(builder's call, made in this spec)*: each card has a mode, **pay in full** or **paying down**. On a pay-in-full card, spending since the last statement is subtracted from safe to spend straight away, because that money is already committed even though it hasn't left an account yet. On a paying-down card, only the planned or minimum payment due before payday is subtracted.
+- **Which balances count:** only accounts Marc marks as "spending" in Settings. The default is the Monzo current account alone. Pots and savers are excluded unless he marks them.
+- **Card spending** *(builder's call, made in this spec)*: each card has a mode, **pay in full** or **paying down**. On a pay-in-full card, spending since the last statement is subtracted from safe to spend straight away, because that money is already committed even though it hasn't left an account yet. On a paying-down card, only the planned or minimum payment due before payday is subtracted. Defaults: Capital One and Zable are **pay in full**; Monzo Flex is **paying down**, and its next monthly instalment is subtracted if it's collected before payday.
 - **Food pot on** *(builder's call)*: the food money has already left the spending account, so the remaining food budget isn't subtracted again. Spending from the pot still counts against the weekly food budget, by category, as usual.
 - Shown as one big number with a "per day" figure under it, on the Today page and in the API status.
 
@@ -112,7 +116,7 @@ Background jobs start in `start_workers()`, each with a `"running"` flag listed 
 
 ### 5.6 Credit health
 
-Per credit card (Capital One, Zable, and any others):
+Per credit card (Capital One, Zable, Monzo Flex, and any others):
 - **Marc enters:** credit limit (unless the bank reports it), statement day, payment due day, APR, and whether a direct debit is set up (and for what: minimum, fixed amount or full balance).
 - **Utilisation** per card and overall, as current balance ÷ limit.
 - **Before-statement warning:** 3 days before a statement date, if that card's utilisation is over Marc's threshold (default **25%**), send ntfy: "Capital One statement on 12 Dec. Balance £640 of £1,500 (43%). Paying £265 before then gets it under 25%."
@@ -125,7 +129,7 @@ Per credit card (Capital One, Zable, and any others):
 ### 5.7 Debt and the lump sum
 
 - **Debts:** every card plus any loans (manual: lender, balance, APR, minimum payment, end date). Card balances come from sync.
-- **Lump-sum planner:** Marc enters the amount he expects (the ex gratia payment) and an amount to keep back as a buffer. The app suggests an allocation: highest APR first, each card cleared to £0, and **"keep open"** marked on every cleared card. Marc can adjust it, and it shows what's left over or still owed.
+- **Lump-sum planner:** Marc enters the amount he expects (the ex gratia payment) and an amount to keep back as a buffer. The app suggests an allocation: highest APR first, each card cleared to £0, and **"keep open"** marked on every cleared card. Interest-bearing Flex plans are prime candidates; interest-free Flex plans come last, since clearing them early saves nothing. Marc can adjust it, and it shows what's left over or still owed.
 - **Payoff projection** for what remains: the avalanche method by default, with snowball as an option. Monthly amount set by Marc. Shows each debt's payoff date and the total interest.
 - **Tax note** (fixed copy): the first £30,000 of a genuine ex gratia termination payment is normally tax-free; pay in lieu of notice is taxed as normal pay. Check the settlement letter. Information only, no calculation.
 
