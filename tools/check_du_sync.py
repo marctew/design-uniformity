@@ -237,6 +237,44 @@ health = "http://127.0.0.1:{srv.server_port}/"
         go("flagged")
         check("installed v1.1", status().get("installed") == "v1.1", status())
 
+    print("A failed push warns, and the warning goes once it's pushed by hand")
+    g("remote", "set-url", "origin", str(tmp / "nowhere.git"))
+    (app / "static/design/uniform.css").write_text("y")      # force it to want an update
+    g("commit", "-q", "-am", "local edit")
+    check("returns 0", go() == 0)
+    st = status()
+    check("warning set", "Couldn't push" in st.get("warning", ""), st)
+    g("remote", "set-url", "origin", str(remote))
+    g("push", "-q")                                           # as after a manual rebase and push
+    check("returns 0", go() == 0)
+    st = status()
+    check("up to date", st.get("result") == "ok", st)
+    check("warning cleared", "warning" not in st, st)
+
+    print("A checkout behind GitHub is blocked, not diverged")
+    other = tmp / "other"
+    other.mkdir()
+    shutil.chown(other, OWNER, OWNER)
+    sh(["git", "clone", "-q", str(remote), str(other)], user=OWNER)
+    (other / "app.py").write_text("print('newer')\n")
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "newer app"], cwd=other, user=OWNER)
+    sh(["git", "push", "-q"], cwd=other, user=OWNER)
+    cfg_path.write_text(cfg_path.read_text().replace('channel = "stable"', 'channel = "v1.0"'))
+    head = log()[0]
+    check("returns 1", go() == 1)
+    st = status()
+    check("blocked", st.get("result") == "blocked" and "1 commit behind" in st.get("message", ""), st)
+    check("nothing committed", log()[0] == head, log()[:2])
+    check("app code not pulled", (app / "app.py").read_text() == "print('app')\n")
+    g("pull", "-q", "--ff-only")                               # deployed, as update.sh --pull would
+    check("returns 0 once deployed", go() == 0)
+    st = status()
+    check("installed v1.0", st.get("installed") == "v1.0", st)
+    check("pushed", sh(["git", "log", "-1", "--format=%s"], cwd=remote, user=OWNER).stdout.strip()
+          == "Update Design Uniformity to v1.0")
+    check("no warning", "warning" not in st, st)
+    cfg_path.write_text(cfg_path.read_text().replace('channel = "v1.0"', 'channel = "stable"'))
+
     print("A tampered release is refused")
     bad = rel / "stable.tar.gz"
     with tarfile.open(bad) as t:
@@ -250,7 +288,7 @@ health = "http://127.0.0.1:{srv.server_port}/"
             t.addfile(m, io.BytesIO(d))
     bad.write_bytes(buf.getvalue())
     (app / "static/design/uniform.css").write_text("x")      # force it to want an update
-    g("commit", "-q", "-am", "local edit")
+    g("commit", "-q", "-am", "local edit 2")
     check("returns 1", go() == 1)
     check("failed with manifest message", "doesn't match" in status().get("message", ""), status())
     check("file not replaced", (app / "static/design/uniform.css").read_text() == "x")

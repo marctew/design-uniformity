@@ -12,8 +12,8 @@ asks for a check or a rollback by creating <state_dir>/check-now or <state_dir>/
 systemd path unit turns into a run. That works the same for systemd apps and Docker apps.
 
 An update: download the release tarball, check every file against MANIFEST.sha256, refuse if the
-app's repo has uncommitted changes, back up the current copies, copy the new ones in, commit and
-push them (so the app's own `git pull` never fights the change), run the app's deploy command,
+app's repo has uncommitted changes or is behind its upstream, back up the current copies, copy the
+new ones in, commit and push them (so the app's own `git pull` never fights the change), run the app's deploy command,
 then wait for its health URL. If the app doesn't come back healthy, the previous copies go back
 and it's deployed again. Needs Python 3.11+ (tomllib); 3.12+ for the safe tar filter.
 """
@@ -296,12 +296,11 @@ def cmd_run(cfg: dict, state: State, force_apply: bool):
         root, version = unpack(fetch(cfg, ref), Path(tmp))
         tag = "v" + str(version["version"])
         state.save(available=tag, available_date=version.get("date"), checked_at=now())
-        if pending_push(cfg):
-            warn = push(cfg)
-            if warn:
-                state.save(warning=warn)
-            else:
-                state.data.pop("warning", None)
+        warn = push(cfg) if pending_push(cfg) else ""
+        if warn:
+            state.save(warning=warn)
+        elif state.data.pop("warning", None):     # pushed now, by this run or by hand since
+            state.save()
         if state.data.get("installed") == tag and installed_matches(cfg, root, version):
             state.save(result="ok", message="Up to date.")
             return
@@ -327,6 +326,19 @@ def pending_push(cfg) -> bool:
     return p.returncode == 0 and p.stdout.strip() not in ("", "0")
 
 
+def behind(cfg) -> int:
+    """Commits on the upstream branch that this checkout doesn't have, or 0 if it can't tell.
+
+    Committing on top of a checkout that's behind leaves it diverged, so the push is refused
+    and someone has to rebase by hand. Pulling first would deploy app commits nobody had
+    deployed yet, and a failed health check would then be blamed on the design files.
+    """
+    if git(cfg, "fetch", "--quiet", check=False).returncode:
+        return 0                          # offline: the push says so if it matters
+    p = git(cfg, "rev-list", "--count", "HEAD..@{u}", check=False)
+    return int(p.stdout.strip()) if p.returncode == 0 and p.stdout.strip().isdigit() else 0
+
+
 def apply(cfg, state: State, root: Path, version: dict, tag: str, verb="Update"):
     pairs = plan(cfg, root, version["_manifest"])
     owner = owner_of(cfg["repo"])
@@ -336,6 +348,12 @@ def apply(cfg, state: State, root: Path, version: dict, tag: str, verb="Update")
             shown = ", ".join(changed[:4]) + (f" and {len(changed) - 4} more" if len(changed) > 4 else "")
             raise Stop("blocked", f"{tag} is out, but {cfg['repo']} has uncommitted changes ({shown}). "
                                   "Commit or discard them and it updates on the next run.")
+    if cfg["git"] and cfg["push"]:
+        n = behind(cfg)
+        if n:
+            raise Stop("blocked", f"{tag} is out, but {cfg['repo']} is {n} commit{'s' if n > 1 else ''} behind "
+                                  "GitHub. Deploy those first (its update script with --pull) and it updates "
+                                  "on the next run.")
     old = state.data.get("installed")
     backup = state.dir / "prev"
     if backup.exists():
