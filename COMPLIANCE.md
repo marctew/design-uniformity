@@ -1,6 +1,16 @@
 # Compliance
 
-Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, and the caching headers in APP-STANDARD 12.
+Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
+
+## v1.26 (2026-12-07): ProxyFix must not trust X-Forwarded-For
+
+APP-STANDARD 4 said `ProxyFix(app.wsgi_app, x_proto=1, x_host=1)`. ProxyFix defaults to `x_for=1`, so that line also trusted `X-Forwarded-For`, and `request.remote_addr` became whatever the client sent. So a client could dodge the per-address login lockout (APP-STANDARD 4 and 9) with a new made-up address each try, and pass the "private addresses only" check on `/setup` (APP-STANDARD 9) by sending `X-Forwarded-For: 192.168.1.10`. Found porting Steve: a test sending `X-Forwarded-For: 8.8.8.8` from a private address got 403 on `/setup` with the old line, because the header's address had replaced the real one. The line is now `ProxyFix(app.wsgi_app, x_for=0, x_proto=1, x_host=1)`. It's in each app's own code, not a design file, so the updater doesn't fix it: every app needs the change by hand.
+
+Check: `grep -rn ProxyFix` in the package shows `x_for=0`, and a test posts to `/login` (or `/setup`) with `X-Forwarded-For: 8.8.8.8` and sees `request.remote_addr` unchanged.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| Every app on the standard | – | – | – | Check and fix the `ProxyFix` line: Box Office, Docket, Binge Stats, The Back Room, HomeForm, Muddy Paws, Vital Signs, PodBridge, Encore, SafeHarbour, Control Room, Layer Lapse; claude-ops if it uses ProxyFix; Steve as part of its port. |
 
 ## v1.23 (2026-12-02): printing with the theme on System
 
