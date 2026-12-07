@@ -423,7 +423,7 @@ From Binge Stats (its dashboard's "Airing this week" row). A row that scrolls si
 
 ## 9. Glyphs
 
-There are 81 glyphs in `glyphs/`. Binge Stats' set is the core; the rest were added for other apps in the same hand.
+There are 82 glyphs in `glyphs/`. Binge Stats' set is the core; the rest were added for other apps in the same hand.
 
 ### 9.1 Drawing rules: every glyph, no exceptions
 
@@ -460,7 +460,7 @@ There are 81 glyphs in `glyphs/`. Binge Stats' set is the core; the rest were ad
 | Direction | `chevron-up` `chevron-down` `chevron-left` `chevron-right` |
 | Status | `info` `alert` `check-circle` `bolt` `buffer` `clock` `calendar` |
 | Media and playback | `play` `pause` `stop` `tv` `film` `image` `music` |
-| Devices and network | `device` `monitor` `server` `chip` `lan` `wan` `headset` |
+| Devices and network | `device` `monitor` `server` `chip` `lan` `wan` `door` `headset` |
 | Maps and outdoors | `map` `route` `pin` `paw` |
 | Weather | `sun` `cloud` `rain` `wind` `thermometer` |
 | Theme | `sun` `moon` `monitor` |
@@ -486,6 +486,7 @@ Use the same glyph for the same idea in every app:
 | Working on it (spins) | `buffer` | Fast, hardware, power-user | `bolt` |
 | Screen / display / client device | `monitor` / `device` | Server / host | `server` |
 | On the local network | `lan` | Over the internet | `wan` |
+| A way in from outside (port forwards, access) | `door` | | |
 | Turn on or off, restart | `power` | Secret / locked setting | `lock` |
 | Reorder by dragging | `grip` | Send to top / bottom | `to-top` / `to-bottom` |
 | A map view | `map` | A planned or saved route | `route` |
@@ -707,3 +708,4 @@ health = "http://127.0.0.1:8765/healthz" # anything below 500 counts as up
 | 2026-11-09 | Page height on phones (`PWA-ICONS.md` 3.1), from HomeForm: `body` and `.shell` use `100dvh` (Safari's `100vh` made short pages scroll), plus `env(safe-area-inset-top)` in `display-mode: standalone`, since a home-screen app with the black-translucent status bar is told the screen is short by the status bar and the fixed bottom nav floated above the bottom edge. New `js/fit-screen.js` and `html.full-height` / `.fill` in `uniform.css` for a page exactly the screen's height whose list scrolls inside it. Never `overflow: hidden` on `html` or `body`. Apps get the CSS on update; a full-height page opts in. | HomeForm (source) |
 | 2026-11-13 | Glyph size with plain CSS, from Layer Lapse: the `icon()` macro's default class is Tailwind's `h-5 w-5`, which plain `uniform.css` didn't define, so `banner()`, `empty_state()`, `stat_tile()` and the `kebab()` button drew their glyph at the full size of their box. `uniform.css` now sizes `.h-5.w-5` like `.icon` (20px). `preview.html` uses the macros' own class for those samples. Apps can delete any local `.h-5.w-5` rule once they take this release. | Layer Lapse (source) |
 | 2026-12-02 | Printing with the theme on System, from SafeHarbour: Chrome previews a print in the light scheme, so on a dark OS the preview flipped `prefers-color-scheme`, `theme_head.html` reloaded the page and the print dialog shut at once (every page, every app on System). It now ignores the flip while printing and only reloads when the scheme differs from the one the page was drawn in. The inline script changes, so apps that hash it for their CSP must hash the new text. | SafeHarbour (source) |
+| 2026-12-07 | The `door` glyph (9.3, 9.4: a way in from outside), and DoorMan's icon in `brand/`, for DoorMan (port forwarding, Infrastructure). | DoorMan (source) |
