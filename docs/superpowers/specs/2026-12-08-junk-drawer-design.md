@@ -1,6 +1,6 @@
 # Junk Drawer: design
 
-**Status:** draft for Marc's approval, 8 Dec 2026.
+**Status:** for Marc's approval, 8 Dec 2026 (builder-checked; Marc's answers on Bitwarden and storage in).
 **Home:** this file lives in design-uniformity only until `marctew/junkdrawer` exists; it moves there as `docs/design-junk-drawer.md` with the first commit.
 
 Junk Drawer is a self-hosted clipboard that's shared between Marc's iPhone and his Windows PC (Mac later). Everything Marc copies on the PC is kept. Anything he sends up from the iPhone is waiting on the PC. Any item can be pinned so it's always there.
@@ -101,7 +101,8 @@ One table, `items`:
 - **Duplicates:** if new content matches the `sha256` of a live item, that item's `last_seen_at` moves to now (it rises to the top) and no new row is made. Re-copying the same URL three times gives one item, not three.
 - **Retention:** unpinned items older than **30 days** (by `last_seen_at`) are removed nightly. Pinned items are never removed. The number of days is a setting.
 - **Delete is immediate and hard.** The row, its blob (if nothing else points at it) and its thumbnail go at once. There's no soft delete: if a password ever slips in, deleting it must really remove it. *(Claude's call, after the builder check.)*
-- **Size:** **90 MB** per item, refused above that with a clear error. Cloudflare refuses request bodies over 100 MB on this plan, so a 100 MB file plus multipart overhead would fail only away from home, with Cloudflare's own 413. Long iPhone videos won't fit; that's accepted for v1, with no chunked uploads. *(Claude's call.)* The Settings page shows total storage, with a warning banner above a soft cap (default 20 GB, a setting).
+- **Size:** **90 MB** per item, refused above that with a clear error. Cloudflare refuses request bodies over 100 MB on this plan, so a 100 MB file plus multipart overhead would fail only away from home, with Cloudflare's own 413. Long iPhone videos won't fit; that's accepted for v1, with no chunked uploads. *(Claude's call.)* The Settings page shows total storage, with a warning banner above a soft cap (default **10 GB**, a setting; Marc's choice). It's a clipboard, not an archive.
+- **Storage and backups (Marc's choice):** blobs live on the LXC's own disk under `/var/lib/junkdrawer/`. The LXC gets a **24 GB** rootfs, enough for the 10 GB cap, thumbnails, the OS and headroom. It's in the PBS backups like any other app LXC (`pve_backup_add`, planned and confirmed as usual). Nothing goes on Unraid.
 - **Thumbnails:** made on upload for images with Pillow (from apt). They go in `/var/cache/junkdrawer/thumbs/`, 400 px on the long edge, WebP. HEIC isn't expected (section 8 converts on the phone; Safari's file picker hands over JPEG), so if one arrives it's kept as a file with no thumbnail.
 - **Images for the clipboard:** Windows wants PNG/DIB. Each image keeps its original, and the agent converts locally when it puts it on the clipboard (section 7.3), so the server stores just one copy.
 
@@ -166,7 +167,9 @@ C# / .NET 10 / WPF. It's per-user: no admin, no service, no installer. It runs a
 ### 7.1 Capture
 
 - A hidden message window registers `AddClipboardFormatListener`. On `WM_CLIPBOARDUPDATE` it waits ~250 ms (apps write formats in bursts), then reads the clipboard.
-- **Skip private copies.** Anything carrying `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0` or `CanUploadToCloudClipboard = 0` is skipped. These are Windows' own conventions, and Bitwarden, 1Password and KeePassXC set them. There's also an **excluded apps** list, matched on the clipboard owner's process name, preloaded with the common password managers and editable in settings. *Check with Marc's Bitwarden version on day one that it really sets these; if not, the process-name list is the backstop.*
+- **Skip private copies.** Anything carrying `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0` or `CanUploadToCloudClipboard = 0` is skipped. These are Windows' own conventions, and Bitwarden, 1Password and KeePassXC set them. There's also an **excluded apps** list, matched on the clipboard owner's process name, preloaded with the common password managers and editable in settings. *Check with Marc's Bitwarden desktop version on day one that it really sets these; if not, the process-name list is the backstop.*
+- **Browser copies are held back (Marc's choice, because he mostly uses the Bitwarden *browser extension*).** The extension copies through the browser's clipboard API, so the owner is `chrome.exe`/`msedge.exe`, and the private formats aren't set. A copy whose owner is a browser (`chrome`, `msedge`, `firefox`, `brave`, `opera`, `vivaldi`; editable list) therefore waits **15 s** in memory before it's captured. If the clipboard is cleared or changes to something else within that time, it's dropped and never written to disk or the outbox. **It relies on Bitwarden's "Clear clipboard" setting being 10 s** (a setup step in the agent's first-run screen and README). Copies from browsers just appear in Junk Drawer 15 s later; everything else is immediate. The hold time is a setting (5–60 s). Text-only: images and files from browsers aren't held.
+- **Belt and braces:** a tray action, **"Forget the last capture"**, hard-deletes the newest item locally and on the server, for anything that slips through.
 - **Skip its own writes.** When the agent puts an item on the clipboard it adds a private `JunkDrawer.Origin` format, and copies carrying that format are ignored, so clicking an item doesn't re-upload it.
 - **What it takes, in order:**
   1. Files (`CF_HDROP`): one item per file, each up to 90 MB. Larger files and folders are skipped, with a tray balloon the first time.
@@ -264,12 +267,13 @@ The same device API, events and behaviour, as a Swift menu-bar app. `NSPasteboar
 - A native C#/WPF Windows agent (approach B), with a settings window: start at sign-in, minimise to tray, sounds on a chosen output device.
 - Items from other devices wait in the popup and are never put on the PC clipboard automatically.
 - iOS Shortcuts as well as the PWA.
-- Private copies from password managers are skipped.
+- Private copies from password managers are skipped; browser copies are held 15 s and dropped if Bitwarden clears them (Marc mostly uses the extension).
+- Storage: on the LXC's own disk (24 GB), in PBS backups, 10 GB soft cap.
 - The Mac comes last and isn't a dealbreaker.
 
 ## 11. Claude's proposals (Marc may overrule)
 
-- 30-day retention for unpinned items, pins kept for ever. 90 MB per item (Cloudflare's 100 MB body limit). 20 GB soft cap.
+- 30-day retention for unpinned items, pins kept for ever. 90 MB per item (Cloudflare's 100 MB body limit). 10 GB soft cap (Marc).
 - Delete is immediate and hard; there's no soft delete.
 - "Copy latest" skips items the iPhone sent itself.
 - Duplicates bump to the top rather than repeating. Copying an item *back out* doesn't reorder anything.
@@ -289,5 +293,5 @@ The same device API, events and behaviour, as a Swift menu-bar app. `NSPasteboar
 
 ## 13. Still to settle when building
 
-- The **LXC VMID and IP**: Marc makes the LXC per the claude-ops new-container workflow.
+- The **LXC VMID and IP**: Marc makes the LXC (24 GB disk, no Docker needed) per the claude-ops new-container workflow.
 - The **Pocket ID group**: asked at setup, per APP-STANDARD §14.
