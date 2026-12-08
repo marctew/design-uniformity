@@ -2,14 +2,18 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
-## Next release (built 2026-12-08): Sign in with Pocket ID
+## Next release (built 2026-12-08): setting an app up in Pocket ID
+
+`tools/pocketid_app.py` (on 707) and `tools/pocketid_inbox.py` (on the app's LXC) set an app up in Pocket ID and hand it its client secret sealed; groups are `household` and `homelab`, and Marc chooses for each app (`APP-STANDARD.md` 14). Tools for setting up, not design files: nothing for apps to check or change. First used for Muddy Paws (below), and to add `household` to HomeForm's client.
+
+## v1.29 (2026-12-08): Sign in with Pocket ID
 
 `APP-STANDARD.md` 14. Optional per app, so this table lists the apps that have taken it, not ones that are behind. Each takes it when wanted, with the section's checklist. Pocket ID runs on LXC 707 (`POCKET-ID-LXC.md`).
 
 | App | Date | Release | Fixed | Left |
 |---|---|---|---|---|
-| HomeForm (460) | 2026-12-08 | before the release: `du_auth.py` and the partials copied by hand (159e0d7 on `flask`) | The pilot. Migration 010, link and unlink, the password switch with its rules, sign-out through Pocket ID, `form-action` allowing Pocket ID; 168 tests pass. Checked on Marc's PC and the iPhone home screen app on Wi-Fi and 4G. Marc linked; Sarah on her password. | Add the three `[files]` lines to `/etc/design-uniformity/homeform.toml` once the release is `stable`. Signing in on the LAN address not yet tried. |
-| Muddy Paws (458) | – | – | – | The next candidate: same per-person logins (section 9). |
+| HomeForm (460) | 2026-12-08 | before the release: `du_auth.py` and the partials copied by hand (159e0d7 on `flask`) | The pilot. Migration 010, link and unlink, the password switch with its rules, sign-out through Pocket ID, `form-action` allowing Pocket ID; 168 tests pass. Checked on Marc's PC and the iPhone home screen app on Wi-Fi and 4G. Marc linked; Sarah on her password. | The three `[files]` lines went into `/etc/design-uniformity/homeform.toml` on 8 Dec (8024e34 on `flask`). `household` allowed beside `homelab` by `pocketid-app` on 8 Dec. Signing in on the LAN address not yet tried. |
+| Muddy Paws (458) | 2026-12-08 | v1.29's files, copied (2006696 on `main`), and the three `[files]` lines on 458 | Migration 025, the same rules and routes as HomeForm, and `form-action` allowing Pocket ID on the map pages' own CSP too (they have Sign out); 21 SSO tests. The first app set up by `pocketid-app` (client `muddypaws`, group `household`), with its secret sealed into `/etc/paws.env`. Checked on Marc's PC and the iPhone home screen app. | `tests/test_ingest.py::test_overland_ingest_needs_its_token` fails on `main` from before this (a fixed 5 Nov date, outside the map's 7-day window). Signing in on the LAN address not yet tried. |
 
 ## v1.26 (2026-12-07): ProxyFix must not trust X-Forwarded-For
 
