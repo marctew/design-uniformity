@@ -254,25 +254,27 @@ Two lessons from 9 Nov 2026, both invisible on the LAN because Cloudflare isn't 
 
 ## 13. On the Cloudflare tunnel
 
-When an app's hostname is added to the tunnel (`<app>.marctew.co.uk`), the `marctew.co.uk` zone needs a rule or two for it. These are zone-wide settings that are right for other sites and wrong for ours, so each app's hostname gets its own exception; the zone defaults stay as they are.
+When an app's hostname is added to the tunnel (`<app>.marctew.co.uk`), the `marctew.co.uk` zone needs its rules to cover it. These are zone-wide settings that are right for other sites and wrong for ours, so the apps get exceptions; the zone defaults stay as they are.
 
-- [ ] **A Cache Rule, so browsers keep the app's own `Cache-Control`. Every app on the tunnel.** The zone's Browser Cache TTL is 4 hours (`browser_cache_ttl` = 14400), and Cloudflare replaces a response's `no-cache` with `max-age=14400` on the way out, so phones away from home keep old CSS and JS for up to 4 hours after a deploy (section 12). In the zone, Caching → Cache Rules, or by API in the zone ruleset phase `http_request_cache_settings`:
+**The zone is at its 10 Cache Rules (the plan's limit), so don't add a rule for a new app: add its hostname to the two shared rules below.** Each rule's expression has an `http.host in { ... }` set; put the new hostname in both sets. In the zone, Caching → Cache Rules, or by API in the zone ruleset phase `http_request_cache_settings` (edit the existing rules; don't create new ones). Until 8 Dec 2026 each app had its own browser-cache rule, which is how the zone filled up; the older per-app rules can be folded into the shared one when a slot is needed.
+
+- [ ] **Add the hostname to the shared Cache Rule that lets browsers keep the app's own `Cache-Control`. Every app on the tunnel.** The zone's Browser Cache TTL is 4 hours (`browser_cache_ttl` = 14400), and Cloudflare replaces a response's `no-cache` with `max-age=14400` on the way out, so phones away from home keep old CSS and JS for up to 4 hours after a deploy (section 12). The rule:
 
   ```json
   {
-    "description": "<App>: browsers keep <App>'s own Cache-Control (no-cache on static files, so a deploy shows at once)",
-    "expression": "(http.host eq \"<app>.marctew.co.uk\")",
+    "description": "Apps: browsers keep each app's own Cache-Control (one shared rule; add new apps' hostnames to its set)",
+    "expression": "(http.host in {\"backroom.marctew.co.uk\" \"<app>.marctew.co.uk\" ...})",
     "action": "set_cache_settings",
     "action_parameters": { "browser_ttl": { "mode": "respect_origin" } }
   }
   ```
 
-  HomeForm's is the first. Check from outside with `curl -sI https://<app>.marctew.co.uk/static/<app>.css | grep -i cache-control`: it should say `no-cache`, not `max-age=14400`.
-- [ ] **Add the hostname to the shared Cache Rule that keeps Cloudflare's edge cache off everything but `/static/`. Every app on the tunnel.** A second layer behind section 12's headers, from 9 Nov 2026 (Encore): if an app ever answers without a `Cache-Control` again, Cloudflare still won't keep it. It's one rule for every app, since the zone's plan allows only 10 Cache Rules and each app already has one; add the new hostname to its set:
+  Check from outside with `curl -sI https://<app>.marctew.co.uk/static/<app>.css | grep -i cache-control`: it should say `no-cache`, not `max-age=14400`.
+- [ ] **Add the hostname to the shared Cache Rule that keeps Cloudflare's edge cache off everything but `/static/`. Every app on the tunnel.** A second layer behind section 12's headers, from 9 Nov 2026 (Encore): if an app ever answers without a `Cache-Control` again, Cloudflare still won't keep it. The rule:
 
   ```json
   {
-    "description": "Apps: never keep anything but /static/ in Cloudflare's cache (APP-STANDARD 12, behind the apps' own no-store)",
+    "description": "Apps: never keep anything but /static/ in Cloudflare's cache",
     "expression": "(http.host in {\"encore.marctew.co.uk\" \"<app>.marctew.co.uk\" ...} and not starts_with(http.request.uri.path, \"/static/\"))",
     "action": "set_cache_settings",
     "action_parameters": { "cache": false }
