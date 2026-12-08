@@ -236,7 +236,7 @@ def callback():
         sso.say(UNREACHABLE)
         return fail_to
     except Exception as e:      # noqa: BLE001  bad signature, iss, aud, nonce, exp, sub... (Authlib's or joserfc's errors)
-        log.warning("Pocket ID's answer was refused: %s: %s", type(e).__name__, getattr(e, "error", "") or getattr(e, "description", "") or "")
+        log.warning("Pocket ID's answer was refused: %s: %s", type(e).__name__, getattr(e, "error", "") or getattr(e, "description", "") or str(e)[:200])
         sso.say(BAD_ANSWER)
         return fail_to
     claims = token.get("userinfo") or {}
