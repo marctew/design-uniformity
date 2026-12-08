@@ -2,6 +2,26 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
+## After v1.31 (2026-12-08): `CF-Connecting-IP` only from the tunnel's connector
+
+`du_api.py`'s `client_address()` keyed the bad-token lockout on `CF-Connecting-IP` whenever it was there, from any peer. A LAN client could send a different made-up header with each try, get a fresh lockout counter each time, and so dodge the lockout. Low impact (tokens are 256-bit, and an app with `API_PUBLIC=0` refuses any request carrying the header), but wrong. Fixed in `du_api.py`: the header is trusted only when `remote_addr` is the connector (`DU_TUNNEL_PEER`, default 192.168.4.122, cloudflared on LXC 702; or `init_api(..., tunnel_peer=)`), otherwise the key is `remote_addr`. Requests from the connector are keyed exactly as before. `check_du_api.py` covers a faked header from a LAN peer, the connector, `DU_TUNNEL_PEER` and `tunnel_peer=`. Apps get it with the next release through the updater; nothing to change in their `init_api(...)` calls. An app behind anything that changes the TCP peer (Docker's userland proxy, say, for Binge Stats on 406) should check its tunnel requests still arrive from 192.168.4.122, and set `DU_TUNNEL_PEER` if not; otherwise every tunnel reader shares one lockout key again.
+
+The rule is now in APP-STANDARD 4 for every app's own lockout: behind the tunnel, trust `CF-Connecting-IP` only when `remote_addr` is the connector (`<APP>_TUNNEL_PEER`, default 192.168.4.122); otherwise use `remote_addr`. That's app code, not a design file, so the updater doesn't fix it. These apps read the header from any peer in their own `auth.py` (and the other places named) and need the fix by hand; it's being done for each in parallel:
+
+- The Back Room (455): `auth.py`
+- Docket (414): `auth.py`, capture and the MCP limits
+- Layer Lapse (510): `auth.py`
+- DoorMan (706): `auth.py`
+- PodBridge (456): `auth.py`
+- Box Office (459): `auth.py`
+- HomeForm (460): `auth.py`
+- Muddy Paws (458): `auth.py` and ingest
+- ControlRoom (996): `auth.py`
+
+Encore (`visitor()` with `ENCORE_TRUSTED_PROXY`), Steve, and Vital Signs (`tunnel_peer()` and `client_addr()` with `VITALSIGNS_TUNNEL_PEER`) already follow the rule; Encore and Vital Signs are the models.
+
+Check: a test sends a different `CF-Connecting-IP` with each bad password (or token) from a LAN address and is locked out on time, and the same from the connector's address is keyed on the header.
+
 ## v1.31 (2026-12-08): `safe_next` and `csrf_ok` that hold
 
 Found building Junk Drawer. `du_auth`'s default `safe_next` checked only `startswith("/")`, not `//` and not `/\`. Browsers and Werkzeug strip tabs and newlines, so `next=/<tab>/evil.example` passed and became `Location: //evil.example`: an open redirect off the site. A newline in `next` was a 500 ("Header values must not contain newline characters"). The default `csrf_ok` ran `hmac.compare_digest` on str, which raises `TypeError` on a non-ASCII token: an unauthenticated 500. Both defaults are fixed (control characters, backslashes, a scheme or netloc all refused; CSRF compared as bytes), `check_du_auth.py` covers them (54 pass), and APP-STANDARD 14 and `sso-rollout/00-COMMON.md` now give the rule for an app's own helpers.
