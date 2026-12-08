@@ -1,8 +1,8 @@
-# Design: Crate, a vinyl tracker
+# Design: Groove Box, a vinyl tracker
 
 Date: 2026-12-08. Status: draft for Marc's approval.
 
-**Crate** is a working name (Claude's call). Rename freely: it touches the repo, the folder, the service, the env prefix and the Pocket ID client ID, so settle it before the build starts.
+**Groove Box** is the name (Marc, 2026-12-08). One slug, `groovebox`, is used for the repo, the folder, the service, the env prefix (`GROOVEBOX`), the Pocket ID client ID and the hostname (Claude's call, as New apps use one name in APP-STANDARD 3).
 
 ## 1. Intent
 
@@ -38,13 +38,13 @@ It's a nice-to-have, not a system of record. Marc said he'd rather use an online
 
 ## 3. Constraints
 
-- Built to `APP-STANDARD.md` throughout: Flask, gunicorn with one worker, systemd, SQLite in `/var/lib/crate/`, `uniform.css`, plain JS, its own LXC, `scripts/update.sh`, the design updater, `/healthz`, Settings, About.
+- Built to `APP-STANDARD.md` throughout: Flask, gunicorn with one worker, systemd, SQLite in `/var/lib/groovebox/`, `uniform.css`, plain JS, its own LXC, `scripts/update.sh`, the design updater, `/healthz`, Settings, About.
 - **Category: Media** (the default violet-to-pink accent). The icon is made with the app-icon template in `brand/`.
-- **On the Cloudflare tunnel** at `crate.marctew.co.uk`, with all of `APP-STANDARD.md` 13's zone rules (the Browser Integrity Check rule included, since it has `/api/v1/` and `/display/`).
+- **On the Cloudflare tunnel** at `groovebox.marctew.co.uk`, with all of `APP-STANDARD.md` 13's zone rules (the Browser Integrity Check rule included, since it has `/api/v1/` and `/display/`).
 - **Sign-in:** a password plus Pocket ID (`APP-STANDARD.md` 14). **Pocket ID group: `household`** (Marc confirmed, 2026-12-08), so Sarah can use it too. It's one shared collection, so it follows the single-password app pattern (`sso-rollout/00-COMMON.md` "Single-password apps"), with each person's Pocket ID linked to it. It doesn't use per-person users (section 9). The password is at least 10 characters (it's on the internet), with section 9's lockout on the login.
 - **Installs to the iPhone home screen** per `PWA-ICONS.md`, full-screen (`apple-mobile-web-app-capable=yes`).
-- **Secrets:** the Discogs personal access token and the Plex URL and token are entered in Settings, encrypted per `APP-STANDARD.md` 11. The Pocket ID lines go in `/etc/crate.env`, sealed across per section 14.
-- **Discogs API:** authenticated with the personal token, a 60 requests/minute limit, and a descriptive `User-Agent` (`Crate/1.0`, with no personal details). Every Discogs call goes through one client with a rate limiter and backs off on `429`.
+- **Secrets:** the Discogs personal access token and the Plex URL and token are entered in Settings, encrypted per `APP-STANDARD.md` 11. The Pocket ID lines go in `/etc/groovebox.env`, sealed across per section 14.
+- **Discogs API:** authenticated with the personal token, a 60 requests/minute limit, and a descriptive `User-Agent` (`GrooveBox/1.0`, with no personal details). Every Discogs call goes through one client with a rate limiter and backs off on `429`.
 - **Plex:** the same server and token approach Binge Stats and The Back Room already use. The URL and token are never sent to the browser or shown in any `/api/v1/` answer (`API-STANDARD.md` 3).
 
 ## 4. Approaches
@@ -177,7 +177,7 @@ The bottom nav has four tabs: **Search**, **Scan**, **Wishlist**, **Settings**. 
   - country, year and format shown on each, so the right pressing is easy to pick.
 - **On add**, fetch:
   - `/releases/{id}` (tracklist, identifiers, labels, notes) and `/masters/{id}` (the original year);
-  - the primary image, downloaded to `/var/cache/crate/covers/` and served through the app;
+  - the primary image, downloaded to `/var/cache/groovebox/covers/` and served through the app;
   - `/artists/{id}` for the profile, stripping Discogs' `[a=…]`/`[l=…]` link markup.
 - **Covers are never hotlinked**, because the phone needs them offline.
 - **Lowest price:** `/marketplace/stats/{release_id}?curr_abv=GBP` for each wish, refreshed by a daily background job, spread across the day to stay well under the rate limit.
@@ -210,14 +210,14 @@ Per `API-STANDARD.md`, using `du_api.py` the way SafeHarbour and DoorMan do:
   - layout: the cover on the left; artist, title and year large; then the summary and bio, plus the tracklist at 1920x1080;
   - `refresh_s` 300, a new record each refresh;
   - no repeats until a quarter of the collection has been shown, so the same album doesn't come back every hour;
-  - a QR code to the record page in Crate (the builder's call).
+  - a QR code to the record page in Groove Box (the builder's call).
 - No actions in v1.
 - **No events stream or webhooks in v1** (API-STANDARD 8). Nothing needs to react to "record added", and the display page refreshes every 300 seconds. Add them later if Home Assistant ever needs them. (Claude's call.)
 - **Read tokens** are made in Settings for Vital Signs.
 
 ## 6. What Marc decided
 
-- Use Discogs only for lookups; Crate keeps its own data.
+- Use Discogs only for lookups; Groove Box keeps its own data.
 - Checking "do I own this?" is the main job; Play in Plex is a nice extra.
 - A wishlist with saved purchase links.
 - A random album with album and band details on Vital Signs.
@@ -228,7 +228,7 @@ Per `API-STANDARD.md`, using `du_api.py` the way SafeHarbour and DoorMan do:
 
 ## 7. Claude's calls (change any)
 
-- The name **Crate**, the **Media** category, and the hostname `crate.marctew.co.uk`.
+- The slug `groovebox` everywhere, the **Media** category, and the hostname `groovebox.marctew.co.uk`.
 - A single-password app with Pocket ID links, not per-person users.
 - Records are pressings (Discogs releases). Wishes can be a pressing or "any pressing".
 - Owning the same pressing twice is allowed.
