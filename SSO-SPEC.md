@@ -41,10 +41,10 @@ Without all four, SSO is off and the app behaves as it does today. `deploy/<app>
 
 Copied in as `<app>/du_auth.py` by the updater (a new line in each app's `[files]`), never edited in the app. It holds the OpenID Connect side and nothing about the app's users:
 
-- **Authlib** (`python3-authlib` from apt; a venv only where the distro's is too old). Authorization code flow, with a client secret and PKCE, scopes `openid profile`. The discovery document and signing keys are fetched on first use and cached in memory; a key the cache doesn't know makes it fetch once more.
+- **Authlib 1.3 or later**, with `requests`: `python3-authlib` from apt (1.3.0 on Ubuntu 24.04), or `authlib>=1.3,<2` in the requirements of an app with a venv (HomeForm). Checked against 1.3.0 and 1.9. Authorization code flow, with a client secret and PKCE, scopes `openid profile`. The discovery document and signing keys are fetched on first use and cached in memory; a key the cache doesn't know makes it fetch once more.
 - **The ID token is checked by Authlib**: signature, `iss`, `aud`, `exp` and the `nonce`. `state` and `nonce` live in the app's session cookie between the redirect and the callback, which `SameSite=Lax` sends back on the return. A callback is good for 10 minutes.
 - **Only `sub` identifies someone.** The name and email Pocket ID sends are never used to find or link an account.
-- **Routes**, in a blueprint `du_auth`, all added to the app's open list:
+- **Routes**, in a blueprint `du_auth`. `du_auth.OPEN_ENDPOINTS` (start and callback) go in the app's open list; the link route goes through the app's login and CSRF check like any other:
   - `POST /auth/sso`: starts a sign-in. CSRF checked.
   - `POST /auth/sso/link`: starts linking the signed-in person's account. CSRF checked; only a signed-in person.
   - `GET /auth/callback`: finishes either, then calls the app (below).
@@ -52,8 +52,9 @@ Copied in as `<app>/du_auth.py` by the updater (a new line in each app's `[files
   - `find(sub)`: the current person with that `sub`, or `None`.
   - `link(person, sub)`: store `sub` on that person; refuse if someone else has it.
   - `sign_in(person)`: the app's own sign-in, as from its password login (HomeForm's `auth.sign_in`).
-- **Partials** in `templates/partials/`: `sso_button.html` for the login page, and `sso_card.html` for Settings (section 5).
-- **Tested** by `tools/check_du_auth.py` against a fake provider, as `check_du_sync.py` is: a good sign-in, a bad signature, the wrong `aud`, an old `nonce`, an expired callback, a callback URL that isn't in the list, an unknown `sub`, and linking a `sub` someone else has.
+- **Partials** in `templates/partials/`: `sso_button.html` for the login page, and `sso_card.html` for Settings (section 5). Messages for the person (a refused sign-in, a link made) are kept in the session and shown by whichever partial is on the next page, so the app's own login and Settings pages need no new message handling.
+- **Every call to Pocket ID gives up after 10 seconds**, so a Pocket ID that hangs can't tie up the app's threads.
+- **Tested** by `tools/check_du_auth.py` against a fake provider served on 127.0.0.1 (discovery, keys, a token endpoint that checks the client secret and PKCE): a good sign-in; a bad signature, the wrong `aud`, `iss` or `nonce`, an expired ID token, no `sub`, a code for another PKCE challenge; a wrong or expired `state`; a cancel; no CSRF token; an unsafe `next`; an unregistered callback address; Pocket ID down or hanging; SSO off; linking, someone else's `sub`, and a different person signed in by the end; a new signing key; and sign-out.
 
 ### The users table (section 9 apps)
 
