@@ -126,7 +126,14 @@ The bottom nav has four tabs: **Search**, **Scan**, **Wishlist**, **Settings**. 
   - **If it isn't owned:** it looks the barcode up on Discogs and offers the matching pressings, each with **Add to collection** and **Add to wishlist**.
   - **With no signal:** a barcode not in the local copy says "Not in your collection. You're offline, so Discogs can't be checked." It keeps a queue of up to 20 unchecked scans, looked up when you're back online.
   - **Typed fallback:** "No barcode? Type the catalogue number" switches to Search.
-  - **Bulk adding at home:** **Keep scanning** adds each scan with one tap and returns to the camera, for entering the collection in one sitting.
+  - **Bulk adding at home: Keep scanning.**
+    - **Why it matters:** the collection isn't written down anywhere yet. It's about three IKEA Kallax units, possibly 1,500 to 3,000 or more records. Scanning is how they get in, so this mode has to be fast enough to clear a whole cube in one sitting.
+    - **Adding:**
+      - If a barcode matches exactly one Discogs release, it's added straight away, with an **Undo** toast and the camera stays open.
+      - If it matches several pressings, a short pick list shows, with the country, year and catalogue number on each.
+      - Nothing is fetched while you scan except the Discogs release itself. Covers, details and Plex matching are filled in by a background queue (within the rate limit), so a scan never waits on them.
+    - **Records with no barcode:** a scan that finds nothing, or a sleeve with no barcode, goes on a **To identify** list (a photo of the sleeve, or the typed artist and title). You can work through those later from search, so a hard one doesn't stop the session.
+    - **Progress:** a running count ("143 added this session"), and the whole session can be undone from the same screen.
 - **Record page:**
   - the cover, large;
   - artist, title and year, the pressing details, and **▶ Play in Plex** when matched;
@@ -150,7 +157,7 @@ The bottom nav has four tabs: **Search**, **Scan**, **Wishlist**, **Settings**. 
 
 ### 5.3 Offline (decision A)
 
-- A **service worker** caches the app shell (CSS, JS, icons, the Search, Scan and record page templates) and a **snapshot**: `GET /api/snapshot` returns every owned record and wish with the fields Search, Scan and the record page need. That includes the barcodes, the Plex play URL, a 160 px cover thumbnail URL and the details text.
+- A **service worker** caches the app shell (CSS, JS, icons, the Search, Scan and record page templates) and a **snapshot**: `GET /api/snapshot` returns every owned record and wish with the fields Search, Scan and the record page need. That includes the search fields, the barcodes, the Plex play URL and an 80 px cover thumbnail URL. It doesn't include the long text (summaries, bios, tracklists) or full-size covers: offline, a record page shows its basics and "Details need signal".
 - The snapshot is stored in IndexedDB on the phone. Its thumbnails are stored in Cache Storage.
 - **Refreshing it:** on every open, when online, the app compares the snapshot's `version` (a counter bumped by any change). It downloads a new snapshot only if that has changed.
 - **Search and Scan always read the local copy first**, so they're instant even with signal.
@@ -158,7 +165,10 @@ The bottom nav has four tabs: **Search**, **Scan**, **Wishlist**, **Settings**. 
   - pages that need the server (adding, editing, Discogs) show a small "Offline" banner and disable their buttons;
   - an expired session also falls back to read-only local data, and asks for sign-in only when you do something that needs the server.
 - **This is a deliberate exception** to `APP-STANDARD.md` 4's "pages are `no-store`". Those headers stay as they are. The offline copy lives in the service worker's own stores, filled from `/api/snapshot`, not in the HTTP cache. Signing out clears IndexedDB and the caches.
-- **Scale:** at around 1,000 records the snapshot is roughly 1 MB of JSON plus 5 to 10 MB of thumbnails, which is fine on an iPhone. Above about 3,000, switch to downloading only what changed.
+- **Scale** (Claude's call: three Kallax units could be 3,000 or more records):
+  - Keep the snapshot small rather than build change-only downloads in v1. At about 300 bytes per record and 3 to 4 KB per 80 px thumbnail, 5,000 records is roughly 1.5 MB of JSON (well under 1 MB gzipped) plus about 20 MB of thumbnails. That's fine on an iPhone.
+  - Thumbnails download in the background after the JSON, so search works before they arrive.
+  - Change-only downloads are for later, if the collection passes about 8,000 records.
 
 ### 5.4 Barcode scanning (decision A)
 
@@ -237,7 +247,8 @@ Per `API-STANDARD.md`, using `du_api.py` the way SafeHarbour and DoorMan do:
 - Plex text is preferred over Discogs text for album and band details.
 - Fuzzy, accent-blind, "The"-blind local search.
 - A queue of up to 20 offline scans.
-- A Keep scanning mode for bulk entry.
+- A Keep scanning mode for bulk entry: an exact match is added straight away with Undo, details are filled in afterwards, and anything that can't be scanned goes on a To identify list. There's no import, because no list exists.
+- A lean offline snapshot (no long text, 80 px thumbnails), good to about 8,000 records, with no change-only downloads in v1.
 - The Vital Signs random-album card, no repeats until a quarter of the collection has been shown, and a 300-second refresh.
 - Soft deletes throughout.
 
