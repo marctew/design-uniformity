@@ -7,6 +7,10 @@
              sign_in=sign_in,              # person -> None: the app's own sign-in, as after a password
              current=current_user)         # () -> the signed-in person, or None
 
+Browsers apply the CSP's form-action to where a form's redirect lands, so "Sign in with Pocket ID" (a POST that
+redirects to Pocket ID) and Sign out (to its end-session page) are blocked by form-action 'self' alone. Add
+form_action_source("HOMEFORM") to form-action: it's Pocket ID's origin while SSO is set up, else "".
+
 Add SSO_OPEN to the endpoints the app's before_request lets through: /auth/sso checks its own CSRF token
 and the callback checks its own state. /auth/sso/link goes through the app's login and CSRF check as usual.
 
@@ -290,6 +294,15 @@ def init_sso(app, *, prefix, app_name, find, link, sign_in, current,
             "sso_via": lambda: bool(session.get(VIA)),
         }
     return sso
+
+
+def form_action_source(prefix, config=None):
+    """Pocket ID's origin for the CSP's form-action ("https://auth.marctew.co.uk"), or "" while SSO isn't set up.
+    Reads <PREFIX>_OIDC_ISSUER from `config` (the app's config, if given) or the environment."""
+    from urllib.parse import urlsplit
+    issuer = ((config or {}).get(f"{prefix}_OIDC_ISSUER") or os.environ.get(f"{prefix}_OIDC_ISSUER") or "").strip()
+    u = urlsplit(issuer)
+    return f"{u.scheme}://{u.netloc}" if u.scheme in ("https", "http") and u.netloc else ""
 
 
 def end_session_url(return_to):

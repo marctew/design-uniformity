@@ -377,6 +377,9 @@ def main():
     with app.test_request_context(base_url=base):
         check("sign out after a password sign-in stays in the app", du_auth.end_session_url("http://app.test/login") is None)
 
+    check("form-action source is Pocket ID's origin", du_auth.form_action_source("TEST", {"TEST_OIDC_ISSUER": "https://auth.example/x/"}) == "https://auth.example")
+    check("form-action source is empty while SSO is off", du_auth.form_action_source("NOPE") == "")
+
     print(f"\n{passed} passed, {failed} failed")
     return 1 if failed else 0
 
