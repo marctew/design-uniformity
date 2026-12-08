@@ -356,7 +356,19 @@ CREATE UNIQUE INDEX users_oidc_sub ON users (oidc_sub) WHERE oidc_sub IS NOT NUL
 - **The lockout (section 9) is for passwords only.** A refused Pocket ID answer doesn't count against an address or a username.
 - **Taking access away now:** remove the person or reset their password in each app (bumping `gen`). Taking them out of the app's Pocket ID group stops new sign-ins but not sessions already open (up to 90 days): the apps don't ask Pocket ID again during a session, on purpose, so Pocket ID isn't in the path of every request.
 
-**Single-password apps** (section 4) have no users table: they keep the linked subjects in a setting (`sso_subs`, a JSON list), anyone listed is signed in as the app's one user, and the password always stays. None is built yet; the first one fills in the detail here.
+### Single-password apps (section 4)
+
+No users table: the linked subjects are a list, anyone listed is signed in as the app's one user, and the password always stays. Built first on Docket (`docket/auth.py`, 2728b70); every other single-password app copies its shape.
+
+- **Where:** `sso_subs`, a JSON list of strings, in the same store as the password hash (Docket's `auth.json`, a settings table elsewhere). Empty or missing means none. Whatever resets the password store, the documented recovery route, forgets the links too. Changing the password rewrites the store, so carry `sso_subs` across.
+- **The person:** a constant `OWNER = {"id": "owner", "name": "<App>"}`. `current()` is `OWNER` while the session is signed in at the current generation, else `None`.
+- **`find(sub)`** is `OWNER` only if a password is set **and** `sub` is in `sso_subs`. With no password the app is open or waiting for setup, and Pocket ID never signs anyone in to it. The button and card show nothing until a password exists.
+- **`link(person, sub)`** adds `sub` if it isn't there (linking twice is fine) and returns `None`. Several may be linked (Marc's, and Sarah's if she uses the app): each signs in as the app's one user.
+- **`sign_in(person)`** is exactly what a right password does (a new session, permanent, signed in at the current generation, a CSRF token): factor the password route's success into it and call it from both.
+- **Settings card:** `sso_linked = bool(sso_subs)`, `sso_password_off = None` (no "Only sign in with Pocket ID" switch: the password always stays), `sso_urls = {"unlink": ...}`. **Unlink** (POST, signed in, CSRF) empties the list: it removes every linked account, which is how access through Pocket ID is taken away.
+- **A password change** bumps the generation as before, signing out every session including Pocket ID ones, and keeps `sso_subs`.
+- **The lockout is for passwords only**, as for section 9 apps.
+- **Tests:** Docket's `tests/test_sso.py`: off without the settings; the button, `btn-ghost` and `form-action`; link, sign out, sign in with Pocket ID, over LAN http and through the tunnel (the callback each builds must be in `REDIRECTS`); two subjects, then Unlink; an unlinked `sub`; refused and cancelled answers not counting towards the lockout; `set_password` keeping the list and signing Pocket ID sessions out; no password means no sign-in; sign-out to Pocket ID's end-session page; and the token-authorised paths (`/api/v1/`, `/display/`, push buttons, capture) unchanged.
 
 ### Phones
 
