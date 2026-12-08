@@ -2,21 +2,23 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
-## After v1.31 (2026-12-08): `CF-Connecting-IP` only from the tunnel's connector
+## v1.32 (2026-12-08): `CF-Connecting-IP` only from the tunnel's connector
 
 `du_api.py`'s `client_address()` keyed the bad-token lockout on `CF-Connecting-IP` whenever it was there, from any peer. A LAN client could send a different made-up header with each try, get a fresh lockout counter each time, and so dodge the lockout. Low impact (tokens are 256-bit, and an app with `API_PUBLIC=0` refuses any request carrying the header), but wrong. Fixed in `du_api.py`: the header is trusted only when `remote_addr` is the connector (`DU_TUNNEL_PEER`, default 192.168.4.122, cloudflared on LXC 702; or `init_api(..., tunnel_peer=)`), otherwise the key is `remote_addr`. Requests from the connector are keyed exactly as before. `check_du_api.py` covers a faked header from a LAN peer, the connector, `DU_TUNNEL_PEER` and `tunnel_peer=`. Apps get it with the next release through the updater; nothing to change in their `init_api(...)` calls. An app behind anything that changes the TCP peer (Docker's userland proxy, say, for Binge Stats on 406) should check its tunnel requests still arrive from 192.168.4.122, and set `DU_TUNNEL_PEER` if not; otherwise every tunnel reader shares one lockout key again.
 
-The rule is now in APP-STANDARD 4 for every app's own lockout: behind the tunnel, trust `CF-Connecting-IP` only when `remote_addr` is the connector (`<APP>_TUNNEL_PEER`, default 192.168.4.122); otherwise use `remote_addr`. That's app code, not a design file, so the updater doesn't fix it. These apps read the header from any peer in their own `auth.py` (and the other places named) and need the fix by hand; it's being done for each in parallel:
+The rule is now in APP-STANDARD 4 for every app's own lockout: behind the tunnel, trust `CF-Connecting-IP` only when `remote_addr` is the connector (`<APP>_TUNNEL_PEER`, default 192.168.4.122); otherwise use `remote_addr`. That's app code, not a design file, so the updater doesn't fix it. These apps read the header from any peer in their own `auth.py` (and the other places named) and needed the fix by hand. All done, with tests, and deployed on 8 Dec (env `<APP>_TUNNEL_PEER` in each):
 
-- The Back Room (455): `auth.py`
-- Docket (414): `auth.py`, capture and the MCP limits
-- Layer Lapse (510): `auth.py`
-- DoorMan (706): `auth.py`
-- PodBridge (456): `auth.py`
-- Box Office (459): `auth.py`
-- HomeForm (460): `auth.py`
-- Muddy Paws (458): `auth.py` and ingest
-- ControlRoom (996): `auth.py`
+- The Back Room (455): `auth.py` (b89d972, `HMM_TUNNEL_PEER`)
+- Docket (414): `auth.py`, capture and the MCP limits (a1c91e3)
+- Layer Lapse (510): `auth.py` (794907c)
+- DoorMan (706): `auth.py` (7387f24)
+- PodBridge (456): `auth.py` (a6ed716)
+- Box Office (459): `auth.py` (50e79dc)
+- HomeForm (460): `auth.py` (579dc93, on `flask`)
+- Muddy Paws (458): `auth.py` and ingest (c6b2a79, `PAWS_TUNNEL_PEER`)
+- ControlRoom (996): `auth.py` (082ce64)
+
+`du_api.py`'s part arrives with each app's design update to v1.32 (released and promoted 8 Dec; Binge Stats taken by hand the same night, 735a33b, its tunnel traffic checked to reach the container from 192.168.4.122, so no `DU_TUNNEL_PEER` needed in Docker).
 
 Encore (`visitor()` with `ENCORE_TRUSTED_PROXY`), Steve, and Vital Signs (`tunnel_peer()` and `client_addr()` with `VITALSIGNS_TUNNEL_PEER`) already follow the rule; Encore and Vital Signs are the models.
 
