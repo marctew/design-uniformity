@@ -194,12 +194,12 @@ def main():
     import pocketid_app
     pocketid_app.URL = os.environ["POCKETID_URL"]
     f = FAKE
-    paws = ["app", "muddypaws", "--name", "Muddy Paws", "--public", "https://muddypaws.marctew.co.uk",
+    paws = ["app", "muddypaws", "--name", "Muddy Paws", "--group", "household", "--public", "https://muddypaws.marctew.co.uk",
             "--lan", "http://192.168.4.76:8796", "--member", "marctew", "--prefix", "PAWS"]
 
     print("The API key")
     code, out = run("list")
-    check("no key file: stops and says where the key goes", code == 1 and "admin.key" in out and "POCKET-ID-LXC.md 11" in out, out)
+    check("no key file: stops and says where the key goes", code == 1 and "admin.key" in out and "POCKET-ID-LXC.md 10" in out, out)
     Path(os.environ["POCKETID_KEY_FILE"]).write_text("pid_wrong\n")
     code, out = run("list")
     check("a refused key: says it was refused, not a stack trace", code == 1 and "refused the API key" in out, out)
@@ -224,8 +224,8 @@ def main():
     check("both logout URLs", c.get("logoutCallbackURLs") == ["https://muddypaws.marctew.co.uk/login",
                                                                "http://192.168.4.76:8796/login"])
     check("the launch URL is the public address", c.get("launchURL") == "https://muddypaws.marctew.co.uk")
-    g = next((g for g in f.groups.values() if g["name"] == "muddypaws"), {})
-    check("the group, with Marc in it", g.get("friendlyName") == "Muddy Paws" and
+    g = next((g for g in f.groups.values() if g["name"] == "household"), {})
+    check("the group, with Marc in it", g.get("friendlyName") == "Household" and
           [f.users[u]["username"] for u in g.get("users", [])] == ["marctew"])
     check("only that group may use it", c.get("isGroupRestricted") is True and c.get("groups") == [g.get("id")])
     path = TMP / "secrets" / "muddypaws"
@@ -255,7 +255,7 @@ def main():
                       "logoutCallbackURLs": [], "isPublic": False, "pkceEnabled": False, "isGroupRestricted": True,
                       "accessTokenDurationMinutes": 60, "hasLogo": False, "groups": [other],
                       "secrets": [{"id": "s1", "value": "hand-made"}]}
-    hf = ["app", "homeform", "--name", "HomeForm", "--public", "https://homeform.marctew.co.uk",
+    hf = ["app", "homeform", "--name", "HomeForm", "--group", "household", "--public", "https://homeform.marctew.co.uk",
           "--lan", "http://192.168.4.79:8797", "--member", "marctew"]
     code, out = run(*hf)
     check("it's found by name, not made again", code == 0 and "made by hand" in out and hid in out
@@ -270,8 +270,7 @@ def main():
         str(h["callbackURLs"]))
     check("PKCE on; the description and token time kept", h["pkceEnabled"] and h["description"] == "keep me"
           and h["accessTokenDurationMinutes"] == 60)
-    hg = next(g for g in f.groups.values() if g["name"] == "homeform")
-    check("its own group is added; the group it had stays", h["groups"] == [other, hg["id"]], str(h["groups"]))
+    check("household is added; the group it had stays", h["groups"] == [other, g["id"]], str(h["groups"]))
     check("its secret is left alone: no new one, no file", len(h["secrets"]) == 1 and not (TMP / "secrets" / hid).exists())
     check("  ...and the env lines use its real ID", f"HOMEFORM_OIDC_CLIENT_ID={hid}" in out, out)
     writes = f.writes
@@ -280,7 +279,7 @@ def main():
 
     print("Secrets")
     f.auto_secret = True
-    code, out = run("app", "encore", "--name", "Encore", "--public", "https://encore.marctew.co.uk", "--apply")
+    code, out = run("app", "encore", "--name", "Encore", "--group", "homelab", "--public", "https://encore.marctew.co.uk", "--apply")
     e = f.clients.get("encore", {})
     check("Pocket ID's own new-client secret is the one saved, not a second", code == 0 and len(e.get("secrets", [])) == 1
           and secret_of("encore") == e["secrets"][0]["value"] and secret_of("encore") not in out, out)
@@ -305,12 +304,15 @@ def main():
     f.clients["open"] = {**{k: None for k in FIELDS}, "id": "open", "name": "Open", "callbackURLs": [], "logoutCallbackURLs": [],
                          "isPublic": True, "pkceEnabled": True, "isGroupRestricted": False, "hasLogo": False, "groups": [], "secrets": []}
     code, out = run("list")
-    check("list: each client with its groups and URLs", code == 0 and "Muddy Paws  (ID muddypaws)" in out and "only muddypaws" in out
+    check("list: each client with its groups and URLs", code == 0 and "Muddy Paws  (ID muddypaws)" in out and "only household" in out
           and "http://192.168.4.76:8796/login" in out, out)
     check("list: an unrestricted client and an empty group stand out", "ANYONE in Pocket ID" in out and "empty: NOBODY" in out)
-    check("list: Sarah, found past the first page of users", "muddypaws: marctew, sarah" in out, out)
-    for bad, why in ((["app", "Muddy Paws", "--name", "x", "--public", "https://a.b"], "an ID with a space"),
-                     (["app", "x1", "--name", "x", "--public", "https://a.b/login"], "an address with a path")):
+    check("list: Sarah, found past the first page of users", "household: marctew, sarah" in out, out)
+    check("a new group's display name defaults to its name, capitalised",
+          any(x["name"] == "homelab" and x["friendlyName"] == "Homelab" for x in f.groups.values()))
+    for bad, why in ((["app", "Muddy Paws", "--name", "x", "--group", "household", "--public", "https://a.b"], "an ID with a space"),
+                     (["app", "x1", "--name", "x", "--group", "household", "--public", "https://a.b/login"], "an address with a path"),
+                     (["app", "x1", "--name", "x", "--public", "https://a.b"], "no --group: it's always Marc's choice")):
         with contextlib.redirect_stderr(io.StringIO()):
             try:
                 pocketid_app.main(bad)

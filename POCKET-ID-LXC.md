@@ -148,15 +148,29 @@ Check that `/var/lib/pocket-id/data` now holds its database (`pocket-id.db`), an
    - [ ] App name "Marc's apps" (or similar) and a logo, so the sign-in page reads as yours.
    - [ ] Session length: long (it only affects how often Pocket ID itself asks; the apps keep their own 90 days).
    - [ ] Sign-ups off: only the admin adds people.
-4. Groups: make `homeform` now, with Marc in it. More come with each app.
+4. Groups: `household` (apps Marc and Sarah both use) and `homelab` (admin tools), with Marc in both (`APP-STANDARD.md` 14). The pilot started with a `homeform` group; it was replaced by these on 8 Dec.
 5. **Don't add the HomeForm client yet.** That's part of the pilot, once `du_auth.py` exists. For the record, it will be:
    - Name: HomeForm, with its logo from `homeform/static/brand/`.
    - Callback URLs: `https://homeform.marctew.co.uk/auth/callback` and `http://192.168.4.79:8797/auth/callback`.
    - Logout callback: `https://homeform.marctew.co.uk/login` and `http://192.168.4.79:8797/login`.
-   - PKCE on; allowed group `homeform`.
+   - PKCE on; allowed group `homelab` at first (`household` from 8 Dec).
    - Its client ID and secret go in HomeForm's `/etc/homeform.env` (`APP-STANDARD.md` 14), and the secret in Vaultwarden.
 
-## 10. Done when
+## 10. The admin API key and `pocketid-app` (for each new app)
+
+`tools/pocketid_app.py` sets an app up in Pocket ID (`APP-STANDARD.md` 14). It lives on 707 as `/usr/local/sbin/pocketid-app` (root, 0755), copied from the release, and talks to Pocket ID's admin API on `127.0.0.1:1411`.
+
+- **The key:** Pocket ID → Settings → API Keys → Add, named `pocketid-app on 707`, expiring after a year. It has Marc's full admin rights (v2.19 has no per-key scopes) and works from anywhere Pocket ID does, the tunnel included, so it's kept only on 707 and in no chat. Marc saves it from a console on 707 (`pct enter 707`), without it showing:
+
+  ```bash
+  umask 077 && read -rsp 'API key: ' k && printf '%s' "$k" > /etc/pocket-id-admin.key && unset k && echo && ls -l /etc/pocket-id-admin.key
+  ```
+
+- **When it expires** (8 Dec 2027 for the first), the script says Pocket ID refused the key: make a new one the same way. Delete the old key in Pocket ID if it's still listed.
+- **Secrets** the script makes are in `/root/pocket-id-secrets/` (0700; each file 0600). Once a secret is in Vaultwarden and the app's env file, its file can go; the script never needs it again.
+- **Updating it:** copy the new `tools/pocketid_app.py` from a release to `/usr/local/sbin/pocketid-app`. If Pocket ID's admin API changes in a new version, `pocketid-app list` is the quick check after updating Pocket ID.
+
+## 11. Done when
 
 - [ ] `systemctl status pocket-id` is active and survives a reboot of the LXC (started by Control Panel).
 - [ ] `https://auth.marctew.co.uk` works from home and away; discovery `issuer` is that URL.

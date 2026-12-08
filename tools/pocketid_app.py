@@ -2,17 +2,18 @@
 """Set an app up in Pocket ID: its group, its OIDC client and the client's secret (APP-STANDARD.md 14).
 
 Runs on the Pocket ID LXC (707) as root, through claude-ops. It uses Pocket ID's admin API on 127.0.0.1:1411 with
-the API key in /etc/pocket-id-admin.key (POCKET-ID-LXC.md 11). Python's standard library only.
+the API key in /etc/pocket-id-admin.key (POCKET-ID-LXC.md 10). Python's standard library only.
 
   pocketid_app.py list
       Every client (its type, PKCE, callback and logout URLs, allowed groups, secrets) and every group with its
       people. The first thing to look at when someone gets "You are not allowed to access this service".
 
-  pocketid_app.py app <id> --name "Muddy Paws" --public https://muddypaws.marctew.co.uk \
+  pocketid_app.py app <id> --name "Muddy Paws" --group household --public https://muddypaws.marctew.co.uk \
           --lan http://192.168.4.76:8796 [--member marctew ...] [--prefix PAWS] [--logo-url URL] [--apply]
-      The group <id> with those people in it, and a confidential client with the client ID <id>: both apps'
-      /auth/callback, both /login as logout URLs, PKCE on, the app's address as its launch URL, and only the group
-      <id> allowed. Without --apply it only says what it would do.
+      A confidential client with the client ID <id>: both apps' /auth/callback, both /login as logout URLs, PKCE
+      on, the app's address as its launch URL, and only the group allowed, which is made if it's new, with those
+      people in it. The group is always given, never assumed: Marc chooses it for each app (APP-STANDARD 14:
+      `household` for most, `homelab` for admin tools). Without --apply it only says what it would do.
 
   pocketid_app.py new-secret <id> [--apply]
       Another secret for the client (the old one keeps working until it's deleted on the client's page).
@@ -58,7 +59,7 @@ class PocketID:
                     key = f.read().strip()
             except OSError as e:
                 raise Refused(f"Can't read the API key in {KEY_FILE} ({e.strerror}). Make one in Pocket ID "
-                              f"(Settings → API Keys) and save it there (POCKET-ID-LXC.md 11).") from None
+                              f"(Settings → API Keys) and save it there (POCKET-ID-LXC.md 10).") from None
         if not key:
             raise Refused(f"{KEY_FILE} is empty.")
         self.key = key
@@ -81,7 +82,7 @@ class PocketID:
                 why = ""
             if e.code == 401:
                 raise Refused(f"Pocket ID refused the API key in {KEY_FILE} (expired or deleted?). Make a new one "
-                              "(POCKET-ID-LXC.md 11).") from None
+                              "(POCKET-ID-LXC.md 10).") from None
             raise Refused(f"{method} {path}: Pocket ID answered {e.code}{': ' + why if why else ''}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise Refused(f"Can't reach Pocket ID at {self.url} ({getattr(e, 'reason', e)}). "
@@ -159,20 +160,20 @@ def new_secret(api, client_id):
 def plan_app(api, a):
     """What `app` would do, as (steps, state): steps are sentences; state is what apply() needs."""
     steps = []
-    group = find_group(api, a.id)
+    group = find_group(api, a.group)
     people = [find_user(api, m) for m in a.member]
     if not group:
-        steps.append(f"Make the group {a.id} ({a.name}).")
+        steps.append(f"Make the group {a.group} ({a.group_name}).")
     have = {u["id"] for u in (group or {}).get("users") or []}
     adding = [u for u in people if u["id"] not in have]
     if adding:
-        steps.append("Add " + ", ".join(u["username"] for u in adding) + f" to the group {a.id}.")
+        steps.append("Add " + ", ".join(u["username"] for u in adding) + f" to the group {a.group}.")
 
     client = find_client(api, a.id, a.name)
     callbacks = [a.public + "/auth/callback"] + ([a.lan + "/auth/callback"] if a.lan else [])
     logouts = [a.public + "/login"] + ([a.lan + "/login"] if a.lan else [])
     if not client:
-        steps.append(f"Make the confidential client {a.id} ({a.name}) with PKCE, only for the group {a.id}: "
+        steps.append(f"Make the confidential client {a.id} ({a.name}) with PKCE, only for the group {a.group}: "
                      f"callbacks {' '.join(callbacks)}; logout {' '.join(logouts)}.")
         want = None
     else:
@@ -198,7 +199,7 @@ def plan_app(api, a):
             want = None
     allowed = {g["id"] for g in (client or {}).get("allowedUserGroups") or []}
     if not group or group["id"] not in allowed:
-        steps.append(f"Allow the group {a.id} to use the client.")
+        steps.append(f"Allow the group {a.group} to use the client.")
     if not client or not active_secrets(client):
         steps.append(f"Make its secret and save it in {os.path.join(SECRETS_DIR, a.id if not client else client['id'])}.")
     if a.logo_url and not (client or {}).get("hasLogo"):
@@ -213,13 +214,13 @@ def apply_app(api, a, st):
     done = []
     group = st["group"]
     if not group:
-        group = api.call("POST", "/api/user-groups", {"friendlyName": a.name, "name": a.id})
+        group = api.call("POST", "/api/user-groups", {"friendlyName": a.group_name, "name": a.group})
         group = api.call("GET", f"/api/user-groups/{group['id']}")
-        done.append(f"Made the group {a.id}.")
+        done.append(f"Made the group {a.group}.")
     if st["adding"]:
         ids = [u["id"] for u in group.get("users") or []] + [u["id"] for u in st["adding"]]
         api.call("PUT", f"/api/user-groups/{group['id']}/users", {"userIds": ids})
-        done.append("Added " + ", ".join(u["username"] for u in st["adding"]) + f" to {a.id}.")
+        done.append("Added " + ", ".join(u["username"] for u in st["adding"]) + f" to {a.group}.")
 
     client, secret_path = st["client"], None
     if not client:
@@ -238,7 +239,7 @@ def apply_app(api, a, st):
     allowed = [g["id"] for g in client.get("allowedUserGroups") or []]
     if group["id"] not in allowed:
         api.call("PUT", f"/api/oidc/clients/{client['id']}/allowed-user-groups", {"userGroupIds": allowed + [group["id"]]})
-        done.append(f"Allowed {a.id} to use it.")
+        done.append(f"Allowed {a.group} to use it.")
     if not secret_path and not active_secrets(client):
         secret_path = new_secret(api, client["id"])
     if secret_path:
@@ -308,6 +309,9 @@ def main(argv=None, api=None):
     ap.add_argument("id", type=_client_id)
     ap.add_argument("--name", required=True)
     ap.add_argument("--public", required=True, type=_origin)
+    ap.add_argument("--group", required=True, type=_client_id,
+                    help="the Pocket ID group allowed to use it: ask Marc (household for most apps, homelab for admin tools)")
+    ap.add_argument("--group-name", help="the group's display name, if it's new (default: its name, capitalised)")
     ap.add_argument("--lan", type=_origin)
     ap.add_argument("--member", action="append", default=[])
     ap.add_argument("--prefix")
@@ -335,6 +339,7 @@ def main(argv=None, api=None):
                       "until you delete it on the client's page in Pocket ID.")
         else:
             a.prefix = (a.prefix or a.id.replace("-", "_")).upper()
+            a.group_name = a.group_name or a.group.replace("-", " ").title()
             steps, st = plan_app(api, a)
             if not steps:
                 print(f"{a.name} is set up in Pocket ID already; nothing to change.")

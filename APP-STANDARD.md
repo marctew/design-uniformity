@@ -295,11 +295,20 @@ One sign-in for every app, with a passkey, through **Pocket ID** (a self-hosted 
 - **Not single sign-out.** Each app has its own cookie, and on iOS each home screen app has its own cookie jar, so signing out of one app leaves the others signed in, and a home screen app asks for the passkey once, then its own session covers it.
 - **Decided against:** a cookie shared across `.marctew.co.uk` (doesn't work on LAN addresses, and every app would share one secret); Cloudflare Access as the identity (tunnel only, and nothing works with the internet down); forward-auth behind a reverse proxy (there's no shared proxy, and section 9 apps need a real person, not a header).
 
-### In Pocket ID: one client per app
+### In Pocket ID: one client per app, and a group
 
-- **Admin → OIDC Clients → Add:** the app's name, **Confidential Client**, and both callback URLs: `https://<app>.marctew.co.uk/auth/callback` and `http://<LAN address>:<port>/auth/callback`. Copy the secret when it's shown (**Create new secret** on the client's page makes another).
-- **Then on the client's own page** (the create form doesn't have them): **logout callback URLs** (both addresses' `/login`), **PKCE** on, and **allowed user groups**: a group named after the app (`homeform`). Add the app's logo if it has one.
-- **Put the people who may use it in the group.** Anyone outside it gets "You are not allowed to access this service" from Pocket ID before the app sees them. That's the first thing to check when someone sees it (it caught Marc in the pilot). Taking someone out of the group is how to stop them signing in with Pocket ID everywhere at once.
+- **Groups say who may use which apps.** `household` is for the apps Marc and Sarah both use (HomeForm, Muddy Paws and most apps built here). `homelab` is for admin tools that only Marc reaches (Proxmox, Immich). Decided 8 Dec 2026 instead of a group per app, so that adding Sarah to Pocket ID means one group, and never lets her past Pocket ID for the admin tools.
+- **Ask Marc which group, every time.** When Claude builds an app or adds Pocket ID to one, it asks Marc which group the app gets (most often `household`), before it runs anything. It doesn't assume, even when the answer looks obvious. `pocketid_app.py` won't run without `--group` for the same reason.
+- **Set it up with `tools/pocketid_app.py`**, run on 707 as root (it's at `/usr/local/sbin/pocketid-app` there; `POCKET-ID-LXC.md` 10 has its API key):
+
+  ```
+  pocketid-app app <app> --name "<App>" --group household --public https://<app>.marctew.co.uk \
+      --lan http://<LAN address>:<port> --member marctew --prefix <APP>
+  ```
+
+  It shows what it would do; add `--apply` to do it. It makes the confidential client with the client ID `<app>`, both `/auth/callback` URLs, both `/login` logout URLs, PKCE, the app's address as its launch URL, and only the group allowed; the group too if it's new, with the people given. The secret is written to `/root/pocket-id-secrets/<app>` on 707, readable by root only, and never printed: Marc copies it into Vaultwarden and `/etc/<app>.env`. It prints the other three env lines. Run it again at any time: it adds what's missing and never takes anything away (a member, a group, a URL or a secret). `--logo-url` sets the client's logo; `new-secret <app>` makes another secret.
+- **`pocketid-app list`** shows every client (type, PKCE, URLs, allowed groups, secrets) and every group with its people, and flags a client anyone may use and a group nobody is in. It's the first thing to look at when someone sees "You are not allowed to access this service" from Pocket ID: they aren't in any of the app's groups (it caught Marc in the pilot). Taking someone out of a group stops them signing in with Pocket ID to all of its apps at once.
+- **By hand** (Admin → OIDC Clients → Add), if the script can't be used: the name, **Confidential Client** and both callback URLs; copy the secret when it's shown. Then on the client's own page (the create form doesn't have them) the logout URLs, PKCE, and the allowed group. A client made by hand gets a random ID; the script finds it by its name later.
 
 ### In the app
 
@@ -350,11 +359,12 @@ CREATE UNIQUE INDEX users_oidc_sub ON users (oidc_sub) WHERE oidc_sub IS NOT NUL
 
 ### Tests
 
-`tools/check_du_auth.py` runs `du_auth.py` against a fake Pocket ID on 127.0.0.1 (discovery, keys, and a token endpoint that checks the client secret and PKCE): a good sign-in; a bad signature, the wrong `aud`, `iss` or `nonce`, an expired token, no `sub`, a code for another PKCE challenge; a wrong or stale `state`; a cancel; no CSRF token; an unsafe `next`; an unregistered address; Pocket ID down or hanging (every call gives up after 10 seconds); SSO off; linking, someone else's `sub`, a different person by the end; a new signing key; sign-out; and the CSP helper. It passes on Authlib 1.3.0 and 1.9. An app's own tests stub Pocket ID and cover its side, as HomeForm's `tests/test_sso.py`: the button and CSP, link, sign in, an unlinked `sub`, a refused answer, the password switch and every rule above, removal, and sign-out.
+`tools/check_du_auth.py` runs `du_auth.py` against a fake Pocket ID on 127.0.0.1 (discovery, keys, and a token endpoint that checks the client secret and PKCE): a good sign-in; a bad signature, the wrong `aud`, `iss` or `nonce`, an expired token, no `sub`, a code for another PKCE challenge; a wrong or stale `state`; a cancel; no CSRF token; an unsafe `next`; an unregistered address; Pocket ID down or hanging (every call gives up after 10 seconds); SSO off; linking, someone else's `sub`, a different person by the end; a new signing key; sign-out; and the CSP helper. It passes on Authlib 1.3.0 and 1.9. An app's own tests stub Pocket ID and cover its side, as HomeForm's `tests/test_sso.py`: the button and CSP, link, sign in, an unlinked `sub`, a refused answer, the password switch and every rule above, removal, and sign-out. `tools/check_pocketid_app.py` runs `pocketid_app.py` against a fake of Pocket ID v2.19's admin API (whole-client updates, paged lists, caller-chosen IDs and secrets).
 
 ### Adding an app: checklist
 
-- [ ] Pocket ID: the client (both callback URLs, then on its page the logout URLs, PKCE and the group), the group with its people in it.
+- [ ] Ask Marc which Pocket ID group the app gets (usually `household`).
+- [ ] `pocketid-app app ... --group <it>` on 707, then with `--apply`; the secret into Vaultwarden.
 - [ ] The design release with `du_auth.py`, and its three `[files]` lines.
 - [ ] Authlib and requests (apt or `requirements.txt`).
 - [ ] The migration (section 9 apps), `init_sso`, the open endpoints, `form-action`, Sign out, the login button, the Settings card, and the rules above, with tests.
