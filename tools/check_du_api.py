@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks for du_api.py's draft 4 parts (v1.11): app tokens and @standard("app"), per-action limits,
+"""Checks for du_api.py's lockout key (CF-Connecting-IP only from the tunnel's connector) and its draft 4 parts (v1.11): app tokens and @standard("app"), per-action limits,
 meta "inbound", wall-clock times sent in, the reopen rule, and webhook filters. Also that an app passing
 nothing new (Binge Stats on v1.10) is unchanged: plain tokens, no "inbound" in meta, no limits.
 
@@ -32,12 +32,12 @@ TOKENS = {
 now = [1_800_000_000.0]
 
 
-def make(inbound=True):
+def make(inbound=True, **kw):
     app = Flask(__name__)
     app.config["TESTING"] = True
     core = du_api.init_api(app, name="t", title="T", version="1", sha=lambda: "abc", accent="fuchsia", icon="/i",
                            time_zone=lambda: "Europe/London", check_token=TOKENS.get,
-                           is_admin_session=lambda: False, csrf_ok=lambda: True, clock=lambda: now[0], public=True)
+                           is_admin_session=lambda: False, csrf_ok=lambda: True, clock=lambda: now[0], **{"public": True, **kw})
     core.add_action("add_task", "Add a task", {"text": "str"})
     if inbound:
         core.add_action("notify", "Send a push", {"title": "str"}, limit="2/hour")
@@ -103,6 +103,56 @@ app0, _ = make(inbound=False)
 m0 = app0.test_client().get("/api/v1/meta", headers=H("r")).json
 check("no inbound in meta when the app has none", "inbound" not in m0, m0)
 check("tokens without 'app' still work", app0.test_client().post("/api/v1/actions/add_task", headers=H("w")).status_code == 200)
+
+# the lockout key: CF-Connecting-IP only when the peer is the tunnel's connector (after v1.31)
+import os  # noqa: E402
+
+BAD = {"Authorization": "Bearer nope"}
+
+
+def bad_tries(client, peer, ips):
+    """One bad token per entry from TCP peer `peer`, each with that CF-Connecting-IP (None: no header)."""
+    out = []
+    for ip in ips:
+        h = dict(BAD, **({"CF-Connecting-IP": ip} if ip else {}))
+        out.append(client.get("/api/v1/meta", headers=h, environ_base={"REMOTE_ADDR": peer}).status_code)
+    return out
+
+
+os.environ.pop("DU_TUNNEL_PEER", None)
+lc = make(inbound=False)[0].test_client()
+codes = bad_tries(lc, "192.168.4.50", [f"203.0.113.{i}" for i in range(11)])
+check("a LAN peer faking a new CF-Connecting-IP each try is still locked out", codes[9:] == [429, 429], codes)
+check("the lockout is keyed on the LAN peer's own address",
+      bad_tries(lc, "192.168.4.51", ["203.0.113.1"]) == [401]
+      and bad_tries(lc, "192.168.4.50", [None]) == [429])
+check("the connector's own requests aren't locked out by a LAN peer's",
+      bad_tries(lc, "192.168.4.122", ["198.51.100.1"]) == [401])
+
+tc = make(inbound=False)[0].test_client()
+codes = bad_tries(tc, "192.168.4.122", ["198.51.100.7"] * 10)
+check("through the connector the lockout is keyed on CF-Connecting-IP", codes[-1] == 429, codes)
+check("another visitor through the connector isn't locked out",
+      bad_tries(tc, "192.168.4.122", ["198.51.100.8", None]) == [401, 401])
+check("a LAN peer claiming the locked visitor's address isn't locked", bad_tries(tc, "192.168.4.50", ["198.51.100.7"]) == [401])
+
+os.environ["DU_TUNNEL_PEER"] = "10.0.0.5"
+ec = make(inbound=False)[0].test_client()
+codes = bad_tries(ec, "10.0.0.5", ["198.51.100.9"] * 10)
+check("DU_TUNNEL_PEER is honoured", codes[-1] == 429 and bad_tries(ec, "10.0.0.5", ["198.51.100.10"]) == [401], codes)
+codes = bad_tries(ec, "192.168.4.122", [f"198.51.100.{i}" for i in range(20, 30)])
+check("with DU_TUNNEL_PEER set, the default address is just a LAN peer", codes[-1] == 429, codes)
+os.environ.pop("DU_TUNNEL_PEER")
+
+ic = make(inbound=False, tunnel_peer="10.0.0.6")[0].test_client()
+codes = bad_tries(ic, "10.0.0.6", ["198.51.100.11"] * 10)
+check("init_api(tunnel_peer=...) is honoured",
+      codes[-1] == 429 and bad_tries(ic, "10.0.0.6", ["198.51.100.12"]) == [401], codes)
+
+pc = make(inbound=False, public=False)[0].test_client()
+check("API_PUBLIC=0 still refuses any request carrying CF-Connecting-IP, from the connector or not",
+      bad_tries(pc, "192.168.4.122", ["198.51.100.1"]) == [403] and bad_tries(pc, "192.168.4.50", ["1.2.3.4"]) == [403])
+check("API_PUBLIC=0 still serves the LAN", pc.get("/api/v1/meta", headers=H("r")).status_code == 200)
 
 # times sent in
 check("local time with a clock", du_api.local_time("2026-12-24 09:00") == ("2026-12-24", "09:00"))
