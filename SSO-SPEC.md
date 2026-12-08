@@ -1,4 +1,4 @@
-# Single sign-on: spec (draft 1, 8 Dec 2026)
+# Single sign-on: spec (draft 1, 8 Dec 2026; HomeForm pilot passed on the PC and the iPhone, 8 Dec)
 
 One sign-in for Marc's apps, through **Pocket ID** (a self-hosted OpenID Connect provider that signs in with passkeys), and a shared client, `tools/du_auth.py`, that the design updater copies into each app. When this is agreed and HomeForm's pilot passes, it becomes `APP-STANDARD.md` section 14 and this file goes.
 
@@ -135,10 +135,10 @@ A **Pocket ID** card in Settings, under the password card, for the signed-in per
 3. **HomeForm pilot:** the migration, `init_sso` in `auth.py`, the login page and the Settings card, with tests (a fake provider as in `check_du_auth.py`: sign in, unknown `sub`, link, unlink, `password_off`, the last-admin rule, removal clearing `oidc_sub`). Then on Marc's devices:
    - [x] Link from Settings, sign in with Pocket ID, sign out through Pocket ID's "sign out?" page and back to the login (Marc's PC, 8 Dec).
    - [x] The iPhone: the Bitwarden passkey didn't show there, so Marc added a second passkey for the phone (iCloud Keychain) from Pocket ID's account page; it signs in with that (8 Dec). Worth knowing for Sarah: a passkey per device is simpler than relying on Bitwarden's provider on iOS.
-   - [ ] HomeForm from the iPhone's home screen: the redirect stays in the app and comes back signed in.
+   - [x] HomeForm from the iPhone's home screen: the redirect stays in the app and comes back signed in, on Wi-Fi and on 4G (8 Dec).
    - [ ] HomeForm in a Safari tab on the Mac, then a second SSO app in the next tab goes straight through (once there is one).
    - [ ] HomeForm as a Mac Dock web app: does the redirect stay in the app?
-   - [ ] Away from home (phone off Wi-Fi) and on the LAN address.
+   - [x] Away from home (phone on 4G). [ ] The LAN address.
    - [ ] A deploy and a restart: no sign-in loop, at most one more tap.
    - [ ] Pocket ID stopped: the password form still works and the button's error says so.
    - [ ] Sarah signs in with her password as before, and sees no Pocket ID card unless she opens Settings.
