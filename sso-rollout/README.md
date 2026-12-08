@@ -15,4 +15,4 @@ Hand each agent `00-COMMON.md` plus its app's spec. Written 8 Dec 2026; HomeForm
 | 3 | The Back Room (455) | `backroom.md` | medium: no CSRF today | Docket | whether at all; group; apt install |
 | 3 | Vital Signs (457) | `vital-signs.md` | medium: no CSRF, no generation, no env file | Docket | whether at all; group; unit change |
 
-Not here: Control Room and claude-ops (APP-STANDARD 14: never depend on Pocket ID), and DoorMan (it guards what's open to the internet: password only unless Marc decides otherwise).
+Not here: Control Room (APP-STANDARD 14: never depends on Pocket ID), claude-ops (it has Pocket ID as an extra only, with its own Starlette port, and its password always works: done by hand, not by this rollout), and DoorMan (it guards what's open to the internet: password only unless Marc decides otherwise).
