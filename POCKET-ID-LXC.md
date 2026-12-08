@@ -10,7 +10,7 @@ Marc does the Proxmox, Cloudflare and Pocket ID web steps; Claude does the in-co
 |---|---|
 | VMID | 707 (next free in the 70x networking range, beside cloudflared 702 and DoorMan 706) |
 | Hostname | `PocketID`, tag `security` (as Vaultwarden) |
-| IP | from IPAM (step 2) |
+| IP | 192.168.4.99 (reserved in IPAM 8 Dec) |
 | Public URL | `https://auth.marctew.co.uk` |
 | Port | 1411 (Pocket ID's default) |
 | Template | Ubuntu 24.04, as the other app LXCs |
