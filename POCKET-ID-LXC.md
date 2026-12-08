@@ -142,7 +142,7 @@ Check that `/var/lib/pocket-id/data` now holds its database (`pocket-id.db`), an
 
 ## 9. First admin and passkey (Marc, in a browser)
 
-1. Open `https://auth.marctew.co.uk/setup` (Pocket ID's first-run page; if this version uses another path, the home page sends you there) and make the admin account: Marc, with your email.
+1. Open `https://auth.marctew.co.uk/setup` (Pocket ID's first-run page). **Only ever the `https://auth.` address, never `http://192.168.4.99:1411`:** passkeys don't work there, and setup only runs once. On 8 Dec it was done on the LAN address, which made the account but couldn't add a passkey; the fix was `pocket-id one-time-access-token marctew` on 707 (as the `pocket-id` user, in `/var/lib/pocket-id`, with `APP_URL` and `ENCRYPTION_KEY_FILE` set), which prints a one-use `/lc/` link valid for an hour and make the admin account: Marc, with your email.
 2. Register a passkey **with Bitwarden** offering to save it, so it lives in Vaultwarden and works on every device. Then add a second sign-in route as a spare: the Mac's or iPhone's own passkey, or keep the one-time sign-in code route in mind (an admin can issue one from the user's page).
 3. Settings in Pocket ID's admin:
    - [ ] App name "Marc's apps" (or similar) and a logo, so the sign-in page reads as yours.
