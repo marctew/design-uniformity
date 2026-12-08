@@ -2,6 +2,15 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
+## Next release (built 2026-12-08): Sign in with Pocket ID
+
+`APP-STANDARD.md` 14. Optional per app, so this table lists the apps that have taken it, not ones that are behind. Each takes it when wanted, with the section's checklist. Pocket ID runs on LXC 707 (`POCKET-ID-LXC.md`).
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| HomeForm (460) | 2026-12-08 | before the release: `du_auth.py` and the partials copied by hand (159e0d7 on `flask`) | The pilot. Migration 010, link and unlink, the password switch with its rules, sign-out through Pocket ID, `form-action` allowing Pocket ID; 168 tests pass. Checked on Marc's PC and the iPhone home screen app on Wi-Fi and 4G. Marc linked; Sarah on her password. | Add the three `[files]` lines to `/etc/design-uniformity/homeform.toml` once the release is `stable`. Signing in on the LAN address not yet tried. |
+| Muddy Paws (458) | – | – | – | The next candidate: same per-person logins (section 9). |
+
 ## v1.26 (2026-12-07): ProxyFix must not trust X-Forwarded-For
 
 APP-STANDARD 4 said `ProxyFix(app.wsgi_app, x_proto=1, x_host=1)`. ProxyFix defaults to `x_for=1`, so that line also trusted `X-Forwarded-For`, and `request.remote_addr` became whatever the client sent. So a client could dodge the per-address login lockout (APP-STANDARD 4 and 9) with a new made-up address each try, and pass the "private addresses only" check on `/setup` (APP-STANDARD 9) by sending `X-Forwarded-For: 192.168.1.10`. Found porting Steve: a test sending `X-Forwarded-For: 8.8.8.8` from a private address got 403 on `/setup` with the old line, because the header's address had replaced the real one. The line is now `ProxyFix(app.wsgi_app, x_for=0, x_proto=1, x_host=1)`. It's in each app's own code, not a design file, so the updater doesn't fix it: every app needs the change by hand.

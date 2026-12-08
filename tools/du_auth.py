@@ -1,4 +1,4 @@
-"""Design Uniformity: sign in with Pocket ID, for Flask apps (SSO-SPEC.md).
+"""Design Uniformity: sign in with Pocket ID, for Flask apps (APP-STANDARD.md 14).
 
     from .du_auth import init_sso, OPEN_ENDPOINTS as SSO_OPEN
     init_sso(app, prefix="HOMEFORM", app_name="HomeForm",

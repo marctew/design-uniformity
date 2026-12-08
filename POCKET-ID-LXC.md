@@ -1,6 +1,6 @@
 # Building the Pocket ID LXC
 
-The runbook for step 1 of `SSO-SPEC.md` section 10: Pocket ID on its own LXC, at `https://auth.marctew.co.uk`, through the tunnel. Written 8 Dec 2026; check the env names against the docs for the Pocket ID version you download (2.x when this was written).
+How Pocket ID was built for single sign-on (`APP-STANDARD.md` 14): Pocket ID on its own LXC, at `https://auth.marctew.co.uk`, through the tunnel. Written 8 Dec 2026; check the env names against the docs for the Pocket ID version you download (2.x when this was written).
 
 Marc does the Proxmox, Cloudflare and Pocket ID web steps; Claude does the in-container steps through claude-ops. Each step says who.
 
@@ -154,7 +154,7 @@ Check that `/var/lib/pocket-id/data` now holds its database (`pocket-id.db`), an
    - Callback URLs: `https://homeform.marctew.co.uk/auth/callback` and `http://192.168.4.79:8797/auth/callback`.
    - Logout callback: `https://homeform.marctew.co.uk/login` and `http://192.168.4.79:8797/login`.
    - PKCE on; allowed group `homeform`.
-   - Its client ID and secret go in HomeForm's `/etc/homeform.env` (`SSO-SPEC.md` 3), and the secret in Vaultwarden.
+   - Its client ID and secret go in HomeForm's `/etc/homeform.env` (`APP-STANDARD.md` 14), and the secret in Vaultwarden.
 
 ## 10. Done when
 
