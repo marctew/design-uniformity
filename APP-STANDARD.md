@@ -356,7 +356,13 @@ CREATE UNIQUE INDEX users_oidc_sub ON users (oidc_sub) WHERE oidc_sub IS NOT NUL
 - **The lockout (section 9) is for passwords only.** A refused Pocket ID answer doesn't count against an address or a username.
 - **Taking access away now:** remove the person or reset their password in each app (bumping `gen`). Taking them out of the app's Pocket ID group stops new sign-ins but not sessions already open (up to 90 days): the apps don't ask Pocket ID again during a session, on purpose, so Pocket ID isn't in the path of every request.
 
-**Single-password apps** (section 4) have no users table: they keep the linked subjects in a setting (`sso_subs`, a JSON list), anyone listed is signed in as the app's one user, and the password always stays. None is built yet; the first one fills in the detail here.
+**Single-password apps** (section 4) have no users table. Built first on Junk Drawer, 8 Dec 2026:
+
+- **The linked subjects are kept in a setting**, `sso_subs`, a JSON list. `find(sub)` returns the app's one user if the `sub` is in the list, else `None`, so a `sub` that isn't listed gets no session, with the same message as above. Anyone listed is signed in as the app's one user, by the app's own `sign_in`.
+- **Linking is done from Settings while signed in**, with the card's **Link Pocket ID**. `link(person, sub)` adds the `sub` to the list, and refuses one that's there already: "That Pocket ID account is already linked."
+- **The password can't be turned off.** There's no `password_off` and no "Only sign in with Pocket ID" switch: the app has one password and it always works, so the app can be reached with Pocket ID or the internet down. Pass `sso_password_off=None` to the card and leave `password_off` out of `sso_urls`, and the card shows no switch.
+- **Unlink** (`POST /settings/sso/unlink`, behind the login and CSRF check) empties the list, so no Pocket ID account signs in any more until it's linked again.
+- **Pass the app's own `csrf_ok` and `safe_next` to `init_sso`.** du_auth's own fallbacks are looser: a non-ASCII CSRF token makes its check throw (a 500), and its `next` check lets `/\t/evil.example` through, which browsers turn into another site once they strip the tab.
 
 ### Phones
 
