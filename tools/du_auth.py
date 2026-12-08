@@ -40,7 +40,7 @@ import hmac
 import logging
 import os
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import requests
 from authlib.integrations.base_client.errors import MismatchingStateError
@@ -169,13 +169,21 @@ class _SSO:
 def _csrf_ok():
     want = session.get("csrf")
     got = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or ""
-    return bool(want) and hmac.compare_digest(str(want), str(got))
+    return bool(want) and hmac.compare_digest(str(want).encode(), str(got).encode())    # bytes: str needs ASCII
 
 
 def _safe_next(target):
-    if target and target.startswith("/") and not target.startswith("//") and not target.startswith("/\\"):
-        return target
-    return "/"
+    """A path on this site, or "/". Browsers and Werkzeug strip tabs and newlines, so "/<tab>/evil" would become
+    "//evil": any control character or backslash is refused outright, and a raw newline can't reach a header."""
+    if not target or any(ord(c) < 32 or ord(c) == 127 or c == "\\" for c in target):
+        return "/"
+    try:
+        parts = urlsplit(target)
+    except ValueError:
+        return "/"
+    if parts.scheme or parts.netloc or not target.startswith("/") or target.startswith("//"):
+        return "/"
+    return target
 
 
 def _sso() -> _SSO:

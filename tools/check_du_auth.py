@@ -270,6 +270,27 @@ def main():
     r = callback(c, q, idp.issue(q, "sub-marc"))
     check("next can't leave the app", r.headers["Location"] in ("/", "http://app.test/"), r.headers["Location"])
 
+    # Browsers and Werkzeug drop tabs and newlines, so "/\t/evil" would come out as "//evil"; a raw
+    # newline in a Location header is a 500.
+    for bad in ["/\t/evil.example", "/\n/x", "/\r/x", "/\\evil", "//evil", "https://evil", "javascript:x",
+                "/\x7f/evil", " //evil", "", None]:
+        check(f"default safe_next refuses {bad!r}", du_auth._safe_next(bad) == "/", du_auth._safe_next(bad))
+    check("default safe_next keeps a path with a query", du_auth._safe_next("/settings?x=1") == "/settings?x=1")
+    c = client(app)
+    q = query_of(begin(c, next_url="/\t/evil.example"))
+    r = callback(c, q, idp.issue(q, "sub-marc"))
+    check("a tab in next doesn't make //evil.example", r.headers["Location"] in ("/", "http://app.test/"), r.headers["Location"])
+    c = client(app)
+    q = query_of(begin(c, next_url="/\n/x"))
+    r = callback(c, q, idp.issue(q, "sub-marc"))
+    check("a newline in next isn't a 500", r.status_code == 302 and r.headers["Location"] in ("/", "http://app.test/"),
+          f"{r.status_code} {r.headers.get('Location')}")
+
+    c = client(app)
+    r = begin(c, csrf="tök€")
+    check("a non-ASCII CSRF token is refused, not a 500", r.status_code == 302 and r.headers["Location"].endswith("/login")
+          and message(c) == du_auth.FORM_EXPIRED, f"{r.status_code} {message(c)}")
+
     c = client(app, "http://192.168.4.79:8797")
     with c.session_transaction() as s:
         s["csrf"] = "tok"

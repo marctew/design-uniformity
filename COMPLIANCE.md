@@ -2,7 +2,23 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
-## Next release (built 2026-12-08): setting an app up in Pocket ID
+## v1.31 (2026-12-08): `safe_next` and `csrf_ok` that hold
+
+Found building Junk Drawer. `du_auth`'s default `safe_next` checked only `startswith("/")`, not `//` and not `/\`. Browsers and Werkzeug strip tabs and newlines, so `next=/<tab>/evil.example` passed and became `Location: //evil.example`: an open redirect off the site. A newline in `next` was a 500 ("Header values must not contain newline characters"). The default `csrf_ok` ran `hmac.compare_digest` on str, which raises `TypeError` on a non-ASCII token: an unauthenticated 500. Both defaults are fixed (control characters, backslashes, a scheme or netloc all refused; CSRF compared as bytes), `check_du_auth.py` covers them (54 pass), and APP-STANDARD 14 and `sso-rollout/00-COMMON.md` now give the rule for an app's own helpers.
+
+Every app on SSO passes its **own** `safe_next` and `csrf_ok`, so the fixed defaults change nothing for them; the updater's new `du_auth.py` is harmless. Their own `csrf_ok`s already compare bytes. Their own `_safe_next`s have the same `startswith` check as the old default, and it's also what their password login uses for `next`, so the hole predates SSO. App code, not a design file: each needs the fix by hand (Junk Drawer's `safe_next` in `junkdrawer/auth.py` is the model) with the tests in `00-COMMON.md`.
+
+Check: `grep -n -A8 "def _safe_next" <package>/auth.py` shows the control-character and `urlsplit` checks, and a test posts `next=/\t/evil.example` to the login and gets the home path back.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| HomeForm (460) | 2026-12-08 | app code | `_csrf_ok` compares bytes: fine. | `_safe_next` (`homeform/auth.py` ~259) has the flaw; used by the password login and passed to `init_sso`. |
+| Muddy Paws (458) | 2026-12-08 | app code | `_csrf_ok` compares bytes: fine. | `_safe_next` (`paws/auth.py` ~218) has the flaw; login and `init_sso`. |
+| Box Office (459) | 2026-12-08 | app code | `_csrf_ok` compares bytes: fine. | `_safe_next` (`boxoffice/auth.py` ~209) has the flaw; login and `init_sso`. |
+| Docket (414) | 2026-12-08 | app code | `_csrf_ok` compares bytes: fine. | `_safe_next` (`docket/auth.py` ~200) has the flaw; login and `init_sso`. |
+| Junk Drawer | 2026-12-08 | app code | Already right: its `safe_next` and `csrf_ok` are the model (branch `claude/inspiring-lovelace-4m8nhl`). | None. |
+
+## v1.31 (2026-12-08): setting an app up in Pocket ID
 
 `tools/pocketid_app.py` (on 707) and `tools/pocketid_inbox.py` (on the app's LXC) set an app up in Pocket ID and hand it its client secret sealed; groups are `household` and `homelab`, and Marc chooses for each app (`APP-STANDARD.md` 14). Tools for setting up, not design files: nothing for apps to check or change. First used for Muddy Paws (below), and to add `household` to HomeForm's client.
 

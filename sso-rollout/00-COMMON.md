@@ -53,6 +53,7 @@ Layer Lapse has no updater: copy by hand only, and note it in the report.
 Your spec says what. In every app:
 
 - `init_sso(app, prefix="<PREFIX>", app_name="<App>", find=..., link=..., sign_in=..., current=..., csrf_ok=..., settings_endpoint=..., safe_next=...)` once at startup (`du_auth.py`'s docstring).
+- **The app's `safe_next` and `csrf_ok`:** check them against APP-STANDARD 14 (control characters, backslashes, scheme or netloc refused; CSRF compared as bytes) and fix them in the same change if they fall short; the password login's `next` uses the same `safe_next`. A test: `/\t/evil.example`, `/\n/x`, `//evil` and `https://evil` all come back as the home path, and a non-ASCII CSRF token gets the form-expired answer, not a 500.
 - `du_auth.OPEN_ENDPOINTS` added to the login check's open list.
 - **CSP:** if the app sends a `Content-Security-Policy` (grep for it), add `du_auth.form_action_source("<PREFIX>", app.config)` to `form-action`, in every CSP the app builds. If it sends none, leave it: don't add a CSP in this change.
 - **Sign out:** before clearing the session, `url = du_auth.end_session_url(url_for("<login endpoint>", _external=True))`; clear the session; redirect to `url` if it isn't `None`, else the login page as now.
