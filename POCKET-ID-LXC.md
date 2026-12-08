@@ -167,7 +167,7 @@ Check that `/var/lib/pocket-id/data` now holds its database (`pocket-id.db`), an
   ```
 
 - **When it expires** (8 Dec 2027 for the first), the script says Pocket ID refused the key: make a new one the same way. Delete the old key in Pocket ID if it's still listed.
-- **Secrets** the script makes are in `/root/pocket-id-secrets/` (0700; each file 0600). Once a secret is in Vaultwarden and the app's env file, its file can go; the script never needs it again.
+- **Secrets** the script makes are in `/root/pocket-id-secrets/` (0700; each file 0600) until `pocketid-app seal` hands one to its app, which deletes it (`APP-STANDARD.md` 14). They aren't kept in Vaultwarden: a lost one is replaced with `new-secret`.
 - **Updating it:** copy the new `tools/pocketid_app.py` from a release to `/usr/local/sbin/pocketid-app`. If Pocket ID's admin API changes in a new version, `pocketid-app list` is the quick check after updating Pocket ID.
 
 ## 11. Done when

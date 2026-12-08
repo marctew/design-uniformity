@@ -18,16 +18,25 @@ the API key in /etc/pocket-id-admin.key (POCKET-ID-LXC.md 10). Python's standard
   pocketid_app.py new-secret <id> [--apply]
       Another secret for the client (the old one keeps working until it's deleted on the client's page).
 
+  pocketid_app.py seal <id> --to <public key file>
+      The saved secret, encrypted for the app's LXC (RSA-OAEP, by openssl) and printed as base64; then the saved
+      file is deleted. The public key comes from `pocketid_inbox.py start` on the app's LXC, and only that LXC
+      can open what this prints (`pocketid_inbox.py install`). So the secret goes from 707 into /etc/<app>.env
+      without anyone seeing it, Claude included (APP-STANDARD 14). There's no copy in Vaultwarden: if it's ever
+      lost, new-secret makes another.
+
 Run `app` again at any time: it adds what's missing and changes what's different, and never takes away a member,
 a group, a URL or a secret. A client made by hand under another ID is found by its name. The secret is never
-printed: it's written to /root/pocket-id-secrets/<id>, readable by root only, to go in Vaultwarden and the app's
-/etc/<app>.env. Settings (for tests): POCKETID_URL, POCKETID_KEY_FILE, POCKETID_SECRETS_DIR.
+printed: it's written to /root/pocket-id-secrets/<id>, readable by root only, until `seal` hands it to the app.
+Settings (for tests): POCKETID_URL, POCKETID_KEY_FILE, POCKETID_SECRETS_DIR.
 """
 import argparse
+import base64
 import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -257,12 +266,33 @@ def apply_app(api, a, st):
 
 
 def env_lines(a, client):
-    path = os.path.join(SECRETS_DIR, client["id"] if client else a.id)
+    cid = client["id"] if client else a.id
+    path = os.path.join(SECRETS_DIR, cid)
     redirects = " ".join([a.public + "/auth/callback"] + ([a.lan + "/auth/callback"] if a.lan else []))
+    secret = (f"   <- from {path}: `seal {cid}` hands it over" if os.path.exists(path)
+              else "   <- unchanged: the app has it already (new-secret makes another)")
     return [f"{a.prefix}_OIDC_ISSUER={a.issuer}",
-            f"{a.prefix}_OIDC_CLIENT_ID={client['id'] if client else a.id}",
-            f"{a.prefix}_OIDC_CLIENT_SECRET=   <- the line in {path}",
+            f"{a.prefix}_OIDC_CLIENT_ID={cid}",
+            f"{a.prefix}_OIDC_CLIENT_SECRET={secret}",
             f"{a.prefix}_OIDC_REDIRECTS={redirects}"]
+
+
+def seal(client_id, pubkey_file):
+    """The saved secret, encrypted to the app's public key, as base64; the saved file goes once it's sealed."""
+    path = os.path.join(SECRETS_DIR, client_id)
+    if not os.path.isfile(path):
+        raise Refused(f"There's no saved secret for {client_id} in {SECRETS_DIR}: it was handed over already, or "
+                      f"never made here. `new-secret {client_id} --apply` makes one.")
+    r = subprocess.run(["openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", pubkey_file, "-in", path,
+                        "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256"],
+                       capture_output=True)
+    if r.returncode or not r.stdout:
+        raise Refused(f"openssl couldn't seal it to {pubkey_file}: {r.stderr.decode(errors='replace').strip()[:200]}")
+    os.remove(path)
+    old = path + ".old"
+    if os.path.exists(old):
+        os.remove(old)
+    return base64.b64encode(r.stdout).decode()
 
 
 # ---- list -----------------------------------------------------------------------------------------
@@ -321,12 +351,17 @@ def main(argv=None, api=None):
     sp = sub.add_parser("new-secret")
     sp.add_argument("id")
     sp.add_argument("--apply", action="store_true")
+    xp = sub.add_parser("seal")
+    xp.add_argument("id")
+    xp.add_argument("--to", required=True, help="the app LXC's public key file (pocketid_inbox.py start)")
     a = p.parse_args(argv)
 
     try:
         api = api or PocketID()
         if a.cmd == "list":
             print("\n".join(show_list(api)))
+        elif a.cmd == "seal":
+            print(seal(a.id, a.to))
         elif a.cmd == "new-secret":
             client = find_client(api, a.id)
             if not client:

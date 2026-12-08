@@ -296,6 +296,62 @@ def main():
     code, out = run("new-secret", "nope", "--apply")
     check("new-secret for no such client stops", code == 1 and "no client nope" in out, out)
 
+    print("The handover: seal on 707, install on the app's LXC")
+    import pocketid_inbox
+    pocketid_inbox.INBOX = str(TMP / "inbox")
+    env = TMP / "paws.env"
+    env.write_text("# Paws\nPAWS_SECRET_KEY=keep-me\n")
+    os.chmod(env, 0o600)
+    pub = TMP / "pub.pem"
+    pub.write_text(pocketid_inbox.start())
+    check("start: a key pair in a 0700 inbox; prints only the public half", "PUBLIC KEY" in pub.read_text()
+          and "PRIVATE" not in pub.read_text() and stat.S_IMODE((TMP / "inbox").stat().st_mode) == 0o700)
+    want = secret_of("encore")
+    code, sealed = run("seal", "encore", "--to", str(pub))
+    sealed = sealed.strip()
+    check("seal prints only the sealed secret", code == 0 and want not in sealed and len(sealed) > 300, sealed[:80])
+    check("  ...and deletes the saved file", not (TMP / "secrets" / "encore").exists())
+    code, out = run("seal", "encore", "--to", str(pub))
+    check("seal again: nothing saved any more, says so", code == 1 and "handed over already" in out, out)
+    (TMP / "inbox" / "sealed.b64").write_text(sealed)
+    redirects = "https://encore.marctew.co.uk/auth/callback"
+    msg = pocketid_inbox.install(str(env), "ENCORE", "encore", redirects, str(TMP / "inbox" / "sealed.b64"))
+    text = env.read_text()
+    check("install: the four lines, with the real secret", f"ENCORE_OIDC_CLIENT_SECRET={want}\n" in text and
+          "ENCORE_OIDC_CLIENT_ID=encore\n" in text and f"ENCORE_OIDC_REDIRECTS={redirects}\n" in text
+          and "ENCORE_OIDC_ISSUER=https://auth.marctew.co.uk\n" in text, text)
+    check("  ...the rest of the file kept; its mode kept; a backup", text.startswith("# Paws\nPAWS_SECRET_KEY=keep-me\n")
+          and stat.S_IMODE(env.stat().st_mode) == 0o600 and any(TMP.glob("paws.env.bak-*")))
+    check("  ...the secret isn't in what it says; the inbox is gone", want not in msg and not (TMP / "inbox").exists())
+    pocketid_inbox.start()
+    (TMP / "inbox" / "sealed.b64").write_text(sealed)
+    try:
+        pocketid_inbox.install(str(env), "ENCORE", "encore", redirects, str(TMP / "inbox" / "sealed.b64"))
+        ok = False
+    except pocketid_inbox.Stop as e:
+        ok = "already" in str(e)
+    check("install again: stops, file unchanged, inbox still removed", ok and env.read_text() == text and not (TMP / "inbox").exists())
+    pocketid_inbox.start()
+    (TMP / "inbox" / "sealed.b64").write_text(sealed)          # sealed for the old key pair
+    try:
+        pocketid_inbox.install(str(env), "ENCORE", "encore", redirects, str(TMP / "inbox" / "sealed.b64"), replace=True)
+        ok = False
+    except pocketid_inbox.Stop as e:
+        ok = "another key pair" in str(e)
+    check("a secret sealed for another key pair doesn't open; nothing changes", ok and env.read_text() == text)
+    run("new-secret", "encore", "--apply")
+    newer = secret_of("encore")
+    pub.write_text(pocketid_inbox.start())
+    code, sealed = run("seal", "encore", "--to", str(pub))
+    (TMP / "inbox" / "sealed.b64").write_text(sealed.strip())
+    pocketid_inbox.install(str(env), "ENCORE", "encore", redirects, str(TMP / "inbox" / "sealed.b64"), replace=True)
+    text = env.read_text()
+    check("--replace: the new secret in place of the old, once, and the note once", f"ENCORE_OIDC_CLIENT_SECRET={newer}\n" in text
+          and want not in text and text.count("ENCORE_OIDC_") == 4 and text.count("# Sign in with Pocket ID") == 1, text)
+    code, out = run(*hf)
+    check("a client whose secret isn't saved here: the env line says it's unchanged, names no file",
+          "unchanged: the app has it" in out and "pocket-id-secrets" not in out and str(TMP / "secrets") not in out, out)
+
     print("The logo, the list and bad input")
     code, out = run(*paws, "--logo-url", "https://muddypaws.marctew.co.uk/static/brand/logo.svg", "--apply")
     check("--logo-url sets the logo, and only that", code == 0 and c["hasLogo"] and c["pkceEnabled"] and c["groups"]

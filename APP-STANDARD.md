@@ -306,7 +306,14 @@ One sign-in for every app, with a passkey, through **Pocket ID** (a self-hosted 
       --lan http://<LAN address>:<port> --member marctew --prefix <APP>
   ```
 
-  It shows what it would do; add `--apply` to do it. It makes the confidential client with the client ID `<app>`, both `/auth/callback` URLs, both `/login` logout URLs, PKCE, the app's address as its launch URL, and only the group allowed; the group too if it's new, with the people given. The secret is written to `/root/pocket-id-secrets/<app>` on 707, readable by root only, and never printed: Marc copies it into Vaultwarden and `/etc/<app>.env`. It prints the other three env lines. Run it again at any time: it adds what's missing and never takes anything away (a member, a group, a URL or a secret). `--logo-url` sets the client's logo; `new-secret <app>` makes another secret.
+  It shows what it would do; add `--apply` to do it. It makes the confidential client with the client ID `<app>`, both `/auth/callback` URLs, both `/login` logout URLs, PKCE, the app's address as its launch URL, and only the group allowed; the group too if it's new, with the people given. The secret is written to `/root/pocket-id-secrets/<app>` on 707, readable by root only, and never printed. It prints the env lines. Run it again at any time: it adds what's missing and never takes anything away (a member, a group, a URL or a secret). `--logo-url` sets the client's logo; `new-secret <app>` makes another secret.
+- **The secret goes to the app sealed**, so nobody sees it, Claude included, and Marc doesn't have to carry it (decided 8 Dec 2026, first done for Muddy Paws):
+  1. On the app's LXC, `tools/pocketid_inbox.py start` (as root) makes a one-off key pair in `/root/.pocketid-inbox` and prints its public half.
+  2. On 707, `pocketid-app seal <app> --to <that public key, saved in a file>` encrypts the secret to it (RSA-OAEP), prints the result as base64, and deletes its own copy.
+  3. That goes into `/root/.pocketid-inbox/sealed.b64` on the app's LXC, and `pocketid_inbox.py install --env /etc/<app>.env --prefix <APP> --client-id <app> --redirects "<both callback URLs>" --sealed /root/.pocketid-inbox/sealed.b64` opens it and adds the four lines, keeping the file's owner and mode and a dated backup. It stops if the lines are there already (`--replace` for a new secret), and removes the inbox whatever happens.
+  4. Restart the app (its `update.sh`, which won't restart it mid-task).
+
+  The two scripts are copied to the two LXCs by hand (`ssh_write_file`), not by the updater. **No copy of a client secret is kept in Vaultwarden:** if one is ever lost, `new-secret` makes another, sealed across the same way with `--replace`.
 - **`pocketid-app list`** shows every client (type, PKCE, URLs, allowed groups, secrets) and every group with its people, and flags a client anyone may use and a group nobody is in. It's the first thing to look at when someone sees "You are not allowed to access this service" from Pocket ID: they aren't in any of the app's groups (it caught Marc in the pilot). Taking someone out of a group stops them signing in with Pocket ID to all of its apps at once.
 - **By hand** (Admin → OIDC Clients → Add), if the script can't be used: the name, **Confidential Client** and both callback URLs; copy the secret when it's shown. Then on the client's own page (the create form doesn't have them) the logout URLs, PKCE, and the allowed group. A client made by hand gets a random ID; the script finds it by its name later.
 
@@ -364,10 +371,10 @@ CREATE UNIQUE INDEX users_oidc_sub ON users (oidc_sub) WHERE oidc_sub IS NOT NUL
 ### Adding an app: checklist
 
 - [ ] Ask Marc which Pocket ID group the app gets (usually `household`).
-- [ ] `pocketid-app app ... --group <it>` on 707, then with `--apply`; the secret into Vaultwarden.
+- [ ] `pocketid-app app ... --group <it>` on 707, then with `--apply`; the secret sealed across into `/etc/<app>.env` (`pocketid_inbox.py start`, `seal`, `install`).
 - [ ] The design release with `du_auth.py`, and its three `[files]` lines.
 - [ ] Authlib and requests (apt or `requirements.txt`).
 - [ ] The migration (section 9 apps), `init_sso`, the open endpoints, `form-action`, Sign out, the login button, the Settings card, and the rules above, with tests.
-- [ ] The four lines in `/etc/<app>.env`, then restart the app.
+- [ ] Restart the app.
 - [ ] Check: link, sign out (Pocket ID's "sign out?" and back), sign in with Pocket ID, on the PC and in the iPhone's home screen app off Wi-Fi.
 - [ ] A row in `COMPLIANCE.md`.
