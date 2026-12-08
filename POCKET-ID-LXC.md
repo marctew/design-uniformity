@@ -50,13 +50,15 @@ Marc does the Proxmox, Cloudflare and Pocket ID web steps; Claude does the in-co
 
 ## 4. Install the binary (Claude)
 
-Download the latest release's `pocket-id-linux-amd64` from `github.com/pocket-id/pocket-id/releases` and check it against the release's checksums:
+Download the latest release's `pocket-id_linux_amd64` from `github.com/pocket-id/pocket-id/releases` and check it against the release's `checksums.txt` (v2.19.3 on 8 Dec 2026):
 
 ```bash
 cd /opt/pocket-id
-VER=<latest, e.g. v2.3.0>
-sudo curl -fsSLo pocket-id "https://github.com/pocket-id/pocket-id/releases/download/${VER}/pocket-id-linux-amd64"
-sudo chmod 755 pocket-id
+VER=v2.19.3
+B=https://github.com/pocket-id/pocket-id/releases/download/${VER}
+curl -fsSLo /tmp/pocket-id_linux_amd64 $B/pocket-id_linux_amd64 && curl -fsSLo /tmp/checksums.txt $B/checksums.txt
+(cd /tmp && grep ' pocket-id_linux_amd64$' checksums.txt | sha256sum -c -)
+sudo install -m 755 /tmp/pocket-id_linux_amd64 /opt/pocket-id/pocket-id
 echo "${VER}" | sudo tee /opt/pocket-id/VERSION
 ```
 
@@ -80,6 +82,7 @@ APP_URL=https://auth.marctew.co.uk
 TRUST_PROXY=true
 PORT=1411
 ENCRYPTION_KEY_FILE=/etc/pocket-id.key
+ANALYTICS_DISABLED=true
 # Data (SQLite and uploads) lives under the working directory, /var/lib/pocket-id
 ```
 
@@ -119,17 +122,18 @@ sudo journalctl -u pocket-id -n 50 --no-pager
 curl -fsS http://127.0.0.1:1411/.well-known/openid-configuration | head -c 300
 ```
 
-Check that `/var/lib/pocket-id` now holds its database, and that the discovery document's `issuer` is `https://auth.marctew.co.uk`.
+Check that `/var/lib/pocket-id/data` now holds its database (`pocket-id.db`), and that the discovery document's `issuer` is `https://auth.marctew.co.uk`.
 
 ## 7. Cloudflare (Marc, or Claude through the Cloudflare tools)
 
-1. **Tunnel:** add `auth.marctew.co.uk` → `http://<ip>:1411` to the tunnel on LXC 702, the same way the other apps are.
+1. **Tunnel:** the HomeServer tunnel is managed in Cloudflare (702 runs it with a token), so add the public hostname `auth.marctew.co.uk` → `http://192.168.4.99:1411` there, before the catch-all 404, and its proxied CNAME to the tunnel. Done by API 8 Dec.
 2. **Zone rules (`APP-STANDARD.md` 13):**
-   - [ ] A Cache Rule for `auth.marctew.co.uk`: browser TTL `respect_origin`.
+   - [ ] `auth.marctew.co.uk` added to the shared rule "Apps: browsers keep each app's own Cache-Control" (the zone is at 10 Cache Rules, so no rule of its own).
    - [ ] `auth.marctew.co.uk` added to the shared "never keep anything but `/static/`" rule. If Pocket ID's assets aren't under `/static/`, that's fine: the rule only stops Cloudflare keeping them.
    - [ ] **No Cloudflare Access** on this hostname, and no Configuration Rule needed (only browsers and the apps' token calls use it).
-3. From a phone off Wi-Fi: `https://auth.marctew.co.uk` loads Pocket ID's page.
-4. From an app LXC (HomeForm's, 460): `curl -fsS https://auth.marctew.co.uk/.well-known/openid-configuration` works. That's the route every app's token exchange takes.
+3. **Pi-hole:** if anything asked for `auth.marctew.co.uk` before the DNS record existed, Unbound (`aggressive-nsec: yes`) keeps answering NXDOMAIN. On 703: `sudo unbound-control flush_zone marctew.co.uk && sudo pihole reloaddns`.
+4. From a phone off Wi-Fi: `https://auth.marctew.co.uk` loads Pocket ID's page.
+5. From an app LXC (HomeForm's, 460): `curl -4 -fsS https://auth.marctew.co.uk/.well-known/openid-configuration` works. That's the route every app's token exchange takes.
 
 ## 8. Boot and backups (Marc, Control Panel and Proxmox)
 
