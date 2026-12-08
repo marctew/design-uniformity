@@ -18,7 +18,8 @@ One sign-in for Marc's apps, through **Pocket ID** (a self-hosted OpenID Connect
 - **Boot order:** Control Panel starts it before the apps (it doesn't need Unraid).
 - **Backups:** the LXC is in the PBS jobs like any other; Control Room already alerts on a failed one.
 - **People:** Marc is Pocket ID's admin and its only user to begin with. Each person registers a passkey; Marc keeps his in Vaultwarden, so it works on every device that has Bitwarden. A lost passkey is fixed with a one-time sign-in code from Pocket ID's admin page, then a new passkey.
-- **One client per app** in Pocket ID: its name and logo, and its callback URLs (section 3). Each client is limited to a Pocket ID group (`homeform`, `docket`...), so who may use which app is one switch in one place. A person who isn't in an app's group is turned away by Pocket ID before the app sees them.
+- **One client per app** in Pocket ID: its name and logo, and its callback URLs (section 3). Each client is limited to a Pocket ID group (`homeform`, `docket`...), so who may use which app is one switch in one place. A person who isn't in an app's group is turned away by Pocket ID before the app sees them, with "You are not allowed to access this service": the first thing to check when someone sees that is that they're in the group (it caught Marc in the pilot).
+- **Making a client:** Pocket ID's create form only has the name, type (Confidential) and callback URLs. The logout callback URLs, PKCE and allowed groups are on the client's own page after it's made. Copy the secret when it's shown; **Create new secret** there makes another.
 
 ## 3. In each app
 
@@ -117,7 +118,7 @@ A **Pocket ID** card in Settings, under the password card, for the signed-in per
 
 ## 8. Signing out
 
-**Sign out** ends the app's session. If this session came from Pocket ID (`via == "sso"`), it then goes to Pocket ID's end-session endpoint, with the app's login page as the place to come back to, so the next sign-in in this browser asks for a passkey again. Other apps stay signed in (section 1).
+**Sign out** ends the app's session. If this session came from Pocket ID (`via == "sso"`), it then goes to Pocket ID's end-session endpoint with `client_id` and `post_logout_redirect_uri` (the app's login page; no ID token is kept, to keep the cookie small), so the next sign-in in this browser asks for a passkey again. Pocket ID asks "sign out?" and then returns to the login page (checked in the pilot, 8 Dec). The login pages must be the client's **logout callback URLs** in Pocket ID. Other apps stay signed in (section 1).
 
 ## 9. iOS and macOS
 
@@ -132,6 +133,7 @@ A **Pocket ID** card in Settings, under the password card, for the signed-in per
 1. **Pocket ID LXC** (section 2): built, on the tunnel with the zone rules, in Control Panel's boot order and the PBS jobs. Marc's passkey registered and saved in Vaultwarden.
 2. **`tools/du_auth.py`, the two partials and `check_du_auth.py`** in this repo, released as the next design version. Nothing changes in an app until its `[files]` gets the new line and its env gets the settings.
 3. **HomeForm pilot:** the migration, `init_sso` in `auth.py`, the login page and the Settings card, with tests (a fake provider as in `check_du_auth.py`: sign in, unknown `sub`, link, unlink, `password_off`, the last-admin rule, removal clearing `oidc_sub`). Then on Marc's devices:
+   - [x] Link from Settings, sign in with Pocket ID, sign out through Pocket ID's "sign out?" page and back to the login (Marc's PC, 8 Dec).
    - [ ] Safari on the iPhone: sign in with Face ID through Bitwarden.
    - [ ] HomeForm from the iPhone's home screen: the redirect stays in the app and comes back signed in.
    - [ ] HomeForm in a Safari tab on the Mac, then a second SSO app in the next tab goes straight through (once there is one).
@@ -140,6 +142,7 @@ A **Pocket ID** card in Settings, under the password card, for the signed-in per
    - [ ] A deploy and a restart: no sign-in loop, at most one more tap.
    - [ ] Pocket ID stopped: the password form still works and the button's error says so.
    - [ ] Sarah signs in with her password as before, and sees no Pocket ID card unless she opens Settings.
+   - Found in the pilot and fixed: the CSP's `form-action` (section 3); `/etc/homeform.env` read only at start, so restart after editing it.
 4. **Into `APP-STANDARD.md` as section 14**, and a `COMPLIANCE.md` table for it, then the other apps one at a time: Muddy Paws (section 9), then the single-password apps. Binge Stats keeps its viewer logins as they are until it's looked at on its own. claude-ops and Control Room last, by hand, if at all: they're how the lab is fixed when something's wrong, so they must never need Pocket ID.
 
 ## 11. Open questions
