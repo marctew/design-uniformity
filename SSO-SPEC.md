@@ -17,7 +17,7 @@ One sign-in for Marc's apps, through **Pocket ID** (a self-hosted OpenID Connect
 - **Zone rules** as `APP-STANDARD.md` 13: its own Cache Rule (`respect_origin`), and `auth.marctew.co.uk` added to the shared rule that keeps everything but `/static/` out of Cloudflare's cache. **No Cloudflare Access in front of it**: the apps' redirects and their server-to-server token calls have to reach it.
 - **Boot order:** Control Panel starts it before the apps (it doesn't need Unraid).
 - **Backups:** the LXC is in the PBS jobs like any other; Control Room already alerts on a failed one.
-- **People:** Marc is Pocket ID's admin and its only user to begin with. Each person registers a passkey; Marc keeps his in Vaultwarden, so it works on every device that has Bitwarden. A lost passkey is fixed with a one-time sign-in code from Pocket ID's admin page, then a new passkey.
+- **People:** Marc is Pocket ID's admin and its only user to begin with. Each person registers a passkey; Marc keeps one in Vaultwarden (it works where Bitwarden is the passkey provider, as on his PC) and one in the iPhone's iCloud Keychain, which is also his spare. A lost passkey is fixed with a one-time sign-in code from Pocket ID's admin page, then a new passkey.
 - **One client per app** in Pocket ID: its name and logo, and its callback URLs (section 3). Each client is limited to a Pocket ID group (`homeform`, `docket`...), so who may use which app is one switch in one place. A person who isn't in an app's group is turned away by Pocket ID before the app sees them, with "You are not allowed to access this service": the first thing to check when someone sees that is that they're in the group (it caught Marc in the pilot).
 - **Making a client:** Pocket ID's create form only has the name, type (Confidential) and callback URLs. The logout callback URLs, PKCE and allowed groups are on the client's own page after it's made. Copy the secret when it's shown; **Create new secret** there makes another.
 
@@ -134,7 +134,7 @@ A **Pocket ID** card in Settings, under the password card, for the signed-in per
 2. **`tools/du_auth.py`, the two partials and `check_du_auth.py`** in this repo, released as the next design version. Nothing changes in an app until its `[files]` gets the new line and its env gets the settings.
 3. **HomeForm pilot:** the migration, `init_sso` in `auth.py`, the login page and the Settings card, with tests (a fake provider as in `check_du_auth.py`: sign in, unknown `sub`, link, unlink, `password_off`, the last-admin rule, removal clearing `oidc_sub`). Then on Marc's devices:
    - [x] Link from Settings, sign in with Pocket ID, sign out through Pocket ID's "sign out?" page and back to the login (Marc's PC, 8 Dec).
-   - [ ] Safari on the iPhone: sign in with Face ID through Bitwarden.
+   - [x] The iPhone: the Bitwarden passkey didn't show there, so Marc added a second passkey for the phone (iCloud Keychain) from Pocket ID's account page; it signs in with that (8 Dec). Worth knowing for Sarah: a passkey per device is simpler than relying on Bitwarden's provider on iOS.
    - [ ] HomeForm from the iPhone's home screen: the redirect stays in the app and comes back signed in.
    - [ ] HomeForm in a Safari tab on the Mac, then a second SSO app in the next tab goes straight through (once there is one).
    - [ ] HomeForm as a Mac Dock web app: does the redirect stay in the app?
