@@ -10,7 +10,8 @@ Check: `grep -rn ProxyFix` in the package shows `x_for=0`, and a test posts to `
 
 | App | Date | Release | Fixed | Left |
 |---|---|---|---|---|
-| Every app on the standard | – | – | – | Check and fix the `ProxyFix` line: Box Office, Docket, Binge Stats, The Back Room, HomeForm, Muddy Paws, Vital Signs, PodBridge, Encore, SafeHarbour, Control Room, Layer Lapse; claude-ops if it uses ProxyFix; Steve as part of its port. |
+| Every app on the standard | – | – | – | Check and fix the `ProxyFix` line: Box Office, Docket, Binge Stats, The Back Room, HomeForm, Muddy Paws, Vital Signs, PodBridge, Encore, SafeHarbour, Control Room, Layer Lapse; claude-ops if it uses ProxyFix. (Steve: done, below.) |
+| Steve (997) | 2026-12-08 | v1.28 (9cd039b, updater, Check now) | New to the standard, ported with `x_for=0` (it's where the bug was found): `test_shell.py` sends `X-Forwarded-For: 8.8.8.8` (and a private address from outside) to `/setup` and the real address decides. APP-STANDARD 12 headers with tests; design files tested against one release's manifest. The updater's first run took it from v1.25 to v1.28, pushed with the checkout owner's deploy key and redeployed healthy. | The old Docker container, image and `/opt/steve-docker` on 997 are still there, waiting on Marc's go-ahead to remove them. |
 | DoorMan (706) | 2026-12-07 | v1.26 plus the `door` glyph (`glyph-door`, copied by hand) | New to the standard, built with `x_for=0` from the start: `test_auth.py` sends `X-Forwarded-For: 8.8.8.8` to `/setup` and `remote_addr` stays put. APP-STANDARD 12 headers with a test, hashed CSP, 375px and both themes checked; 33 tests pass on the host. Tunnel, zone rules (in the shared Cache Rules, the zone being at 10) and Access done. | The updater's first run: its deploy key is read-only, so it can't push its commit. Re-run once `door` is in a stable release. |
 
 ## v1.23 (2026-12-02): printing with the theme on System

@@ -178,6 +178,7 @@ One app at a time, each in its own commit:
 | Muddy Paws | Built to the standard 2026-11-05 (v1.0.0), with the extensions in sections 9–11: a login per person, phone ingest with device tokens, and secrets entered in Settings. Uses a venv (section 1) for `aiotractive` and `cryptography` |
 | SafeHarbour | Done 2026-12-02 (v1.0.0): Docker to systemd on LXC 464, restructured into the section 2 layout, restyled in graphite, `/api/v1` on `du_api.py`. Uses a venv (section 1) and pinned restic and rclone binaries; the unit's `ProtectSystem=strict` lets it write only its data folder and the restore share |
 | DoorMan | Built to the standard 2026-12-07 (v1.0.0) on LXC 706: port forwarding with nftables as the Orbi's DMZ host, graphite, `/api/v1` on `du_api.py` with `dm_` tokens and webhooks. No venv: everything is from apt. Runs as its own user with only `CAP_NET_ADMIN`; a static nftables guard keeps everything but the LAN off the box |
+| Steve | Done 2026-12-08 (v1.0.0) on LXC 997: Docker to systemd, restyled in teal, Settings page with keys encrypted in Settings (section 11), login, `/healthz`, `scripts/update.sh`, design updater on `stable`. Uses a venv (section 1). Only `/alexa` is on the tunnel, so section 13's zone rules don't apply |
 
 Every app above except claude-ops is on the design updater (DoorMan's is installed; its first run waits on a deploy key that can push).
 
