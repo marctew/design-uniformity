@@ -178,6 +178,7 @@ One app at a time, each in its own commit:
 | Muddy Paws | Built to the standard 2026-11-05 (v1.0.0), with the extensions in sections 9–11: a login per person, phone ingest with device tokens, and secrets entered in Settings. Uses a venv (section 1) for `aiotractive` and `cryptography` |
 | SafeHarbour | Done 2026-12-02 (v1.0.0): Docker to systemd on LXC 464, restructured into the section 2 layout, restyled in graphite, `/api/v1` on `du_api.py`. Uses a venv (section 1) and pinned restic and rclone binaries; the unit's `ProtectSystem=strict` lets it write only its data folder and the restore share |
 | DoorMan | Built to the standard 2026-12-07 (v1.0.0) on LXC 706: port forwarding with nftables as the Orbi's DMZ host, graphite, `/api/v1` on `du_api.py` with `dm_` tokens and webhooks. No venv: everything is from apt. Runs as its own user with only `CAP_NET_ADMIN`; a static nftables guard keeps everything but the LAN off the box |
+| Junk Drawer | Built to the standard 2026-12-08 (v1.0.0) on LXC 465: a shared clipboard between the iPhone and Windows, Files and tools fuchsia. Single password with Pocket ID (section 14), device tokens (section 10) for the iOS Shortcut and the Windows agent, live updates by SSE. No venv: everything is from apt (Ubuntu 24.04 for `python3-authlib` 1.3). |
 
 Every app above except claude-ops is on the design updater (DoorMan's is installed; its first run waits on a deploy key that can push).
 
@@ -281,6 +282,7 @@ When an app's hostname is added to the tunnel (`<app>.marctew.co.uk`), the `marc
 
   It only stops Cloudflare storing answers; browsers still follow the app's own `Cache-Control`, through the rule above. Check from outside, with no cookie, that a signed-in path such as `/api/status` answers `cf-cache-status: BYPASS` or `DYNAMIC`, never `HIT`.
 - [ ] **A Configuration Rule turning Browser Integrity Check off for the API. Only if the app has `/api/v1/` or display pages.** Phase `http_config_settings`, `bic: false` for `http.host eq "<app>.marctew.co.uk" and (starts_with(http.request.uri.path, "/api/v1/") or starts_with(http.request.uri.path, "/display/"))`. `API-STANDARD.md` 4 has why.
+- [ ] **The same for device-token routes (section 10). Only if the app has them.** The iOS Shortcut and a desktop agent aren't browsers either, so Browser Integrity Check answers them with error 1010. Junk Drawer's, for example: `bic: false` for `http.host eq "junkdrawer.marctew.co.uk" and starts_with(http.request.uri.path, "/api/device/")`. Check from outside that a POST with a bad token gets the app's own 401 JSON, not Cloudflare's 1010.
 - [ ] **Check it through the tunnel, not just on the LAN.** Cloudflare isn't in the path at home, so neither problem shows there. Load the app on a phone off Wi-Fi after a deploy.
 
 
