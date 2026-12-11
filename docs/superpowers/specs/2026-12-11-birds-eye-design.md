@@ -122,9 +122,10 @@ WebRTC was ruled out up front: it needs UDP, which the Cloudflare tunnel doesn't
 - **Pocket ID group: `household`.** Run `pocketid-app` with `--group household` (plan, then `--apply` after Marc's OK).
 - **Cameras are TP-Link Tapo (mostly TC60).** Tapo cameras give a main stream at `rtsp://<user>:<pass>@<ip>:554/stream1` and a substream at `/stream2` (640×360). So every house camera gets a `<Camera>_sub`: grid tiles use it, full screen uses the main stream.
 - **`GamingRoom` and `Office` are unplugged.** Ignore them: no go2rtc entries for now. Bird's Eye still lists them (they're in Frigate's config), and their tiles show "Camera offline" off a failed snapshot, never an error page.
-- **The go2rtc change is Marc's, on Unraid** (read-only to Claude), from the snippet below. **Order of work:** build and accept everything on snapshots first if go2rtc isn't in yet, then accept the live path once it is. Live acceptance is part of done for phase 1.
+- **The go2rtc change is done (11 Dec 2026, 12:55 UTC).** Claude made it through claude-ops while Marc had Unraid writable. The config is `/mnt/user/appdata/frigate/config.yaml`; the backup from before the change is `config.yaml.bak-20261211`. Seven cameras (the three house cams and the four Bambu cams, which are also Tapos on `stream1`/`stream2`) each have `<Camera>` and `<Camera>_sub` in go2rtc (14 streams), Frigate records from `rtsp://127.0.0.1:8554/<Camera>`, and `live.streams` lists `Main` and `Sub`. Checked: all 14 streams have a producer, MP4 plays from go2rtc, snapshots work, every camera runs at 5 fps, and new recording segments are being written. Frigate's detection is off on every camera, so phase 2 has recordings but no detections unless Marc turns detection on.
+- **Vital Signs (192.168.4.70) also pulls Frigate snapshots** from port 5000. Keep that in mind if 5000 is ever locked down.
 
-### The Frigate config snippet (for Marc to apply)
+### The Frigate config pattern (as applied)
 
 Tapo cameras allow only a few RTSP connections at once, so the camera is pulled once, by go2rtc, and Frigate reads its own record stream from go2rtc too. Kitchen is shown; do the same for LivingRoom and Garden, with each camera's IP and Tapo camera-account login (or Frigate's `{FRIGATE_…}` env-var substitution for the password):
 
