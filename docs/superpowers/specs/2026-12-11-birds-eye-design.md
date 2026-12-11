@@ -37,7 +37,7 @@ Marc checks on the dog through Frigate, which means turning on Tailscale on his 
 - **Frigate 0.18.2** on Unraid (192.168.4.100), in Docker. Auth is on, on port **8971**. Port **5000** (the internal, unauthenticated API) answers from the LAN, and Bird's Eye uses it. *That 5000 is open to the whole LAN is the current state, not something this project changes; flag it to Marc separately.*
 - **9 cameras**: `LivingRoom`, `Kitchen`, `Garden` (2304×1296), `GamingRoom`, `Office` (1280×720), and four printer cams, `BambuP1P`, `BambuP1PTop`, `BambuP1S` and `BambuP1STop` (1920×1080). Each has a single ffmpeg input doing record and detect, and `live.streams` maps it to a go2rtc stream of the same name.
 - **go2rtc has no streams configured** (`/api/go2rtc/streams` is `{}`). Frigate's live view is falling back to jsmpeg. **Prerequisite for this project (Marc, on Unraid):** add a go2rtc restream for each camera, plus a substream (`<Camera>_sub`) where the camera has one. List both under each camera's `live.streams`, so Frigate and Bird's Eye both know them. Until it's done, Bird's Eye still works, on snapshots alone.
-- **Every reachable camera sends H.264** (Frigate's ffprobe, 11 Dec), which MSE plays in every target browser, so nothing needs transcoding. `GamingRoom` and `Office` didn't answer at the time (RTSP connection refused at .184 and .180); recheck their codec once they're back, and if either turns out to be H.265, fix it at the camera, not in Bird's Eye.
+- **Every reachable camera sends H.264** (Frigate's ffprobe, 11 Dec), which MSE plays in every target browser, so nothing needs transcoding. `GamingRoom` and `Office` are unplugged (section 8).
 - `GET /api/<camera>/latest.jpg?h=360` works on port 5000 (about 300 KB at full size; much smaller with `h=`).
 - go2rtc's MSE websocket is reached through Frigate at `ws://192.168.4.100:5000/live/mse/api/ws?src=<stream>`.
 
@@ -66,7 +66,7 @@ WebRTC was ruled out up front: it needs UDP, which the Cloudflare tunnel doesn't
 
 ### 5.2 People and sign-in (APP-STANDARD 9 and 14)
 - The standard multi-user model, copied from Muddy Paws: `users` table, `admin`/`member` roles, `gen`, first-run `/setup` from the LAN only, lockouts, CSRF.
-- Pocket ID (section 14) as well as passwords. The **Pocket ID group is still to be confirmed with Marc** (see section 8); a group decides who gets past Pocket ID, while Bird's Eye's own table decides what they see.
+- Pocket ID (section 14) as well as passwords. Group `household` (section 8); a group decides who gets past Pocket ID, while Bird's Eye's own table decides what they see.
 - **Admins see every camera.** Members see only the cameras ticked for them.
 
 ### 5.3 Cameras and access
@@ -118,10 +118,40 @@ WebRTC was ruled out up front: it needs UDP, which the Cloudflare tunnel doesn't
 - Tests, a `docs/verification.md` as other apps keep, and the acceptance checks for APP-STANDARD 8.
 - Whether `/api/v1` from API-STANDARD is worth adding now. Nothing needs it in phase 1.
 
-## 8. Still to confirm with Marc
-- **Pocket ID group.** `household` (Marc and Sarah) fits if Sarah moves over. Ask before running `pocketid-app`.
-- **The go2rtc change on Unraid** (section 3). Unraid is read-only to Claude, so Marc applies it, from a config snippet Claude drafts. Which cameras have substreams decides what the grid uses.
-- **Order of work if go2rtc lands late:** build and accept everything on snapshots first, then accept the live path once go2rtc has streams. Live acceptance is part of done for phase 1.
+## 8. Settled with Marc (11 Dec 2026)
+- **Pocket ID group: `household`.** Run `pocketid-app` with `--group household` (plan, then `--apply` after Marc's OK).
+- **Cameras are TP-Link Tapo (mostly TC60).** Tapo cameras give a main stream at `rtsp://<user>:<pass>@<ip>:554/stream1` and a substream at `/stream2` (640×360). So every house camera gets a `<Camera>_sub`: grid tiles use it, full screen uses the main stream.
+- **`GamingRoom` and `Office` are unplugged.** Ignore them: no go2rtc entries for now. Bird's Eye still lists them (they're in Frigate's config), and their tiles show "Camera offline" off a failed snapshot, never an error page.
+- **The go2rtc change is Marc's, on Unraid** (read-only to Claude), from the snippet below. **Order of work:** build and accept everything on snapshots first if go2rtc isn't in yet, then accept the live path once it is. Live acceptance is part of done for phase 1.
+
+### The Frigate config snippet (for Marc to apply)
+
+Tapo cameras allow only a few RTSP connections at once, so the camera is pulled once, by go2rtc, and Frigate reads its own record stream from go2rtc too. Kitchen is shown; do the same for LivingRoom and Garden, with each camera's IP and Tapo camera-account login (or Frigate's `{FRIGATE_…}` env-var substitution for the password):
+
+```yaml
+go2rtc:
+  streams:
+    Kitchen:
+      - rtsp://USER:PASS@KITCHEN_IP:554/stream1
+    Kitchen_sub:
+      - rtsp://USER:PASS@KITCHEN_IP:554/stream2
+
+cameras:
+  Kitchen:
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/Kitchen
+          input_args: preset-rtsp-restream
+          roles: [record, detect]
+    live:
+      streams:
+        Main: Kitchen
+        Sub: Kitchen_sub
+```
+
+- The printer cams (`BambuP1P` and the rest) get one go2rtc entry each, from the source path they already use, with `live.streams` naming it. No substream.
+- *Optional, Marc's call:* detect on `Kitchen_sub` (a second input with `roles: [detect]`, and `detect` at 640×360) instead of 2304×1296, which cuts Frigate's CPU a lot. Zones are stored relative in Frigate 0.14+, so they survive, but check detection is still good enough. Bird's Eye doesn't need it.
+- Check afterwards: `/api/go2rtc/streams` lists the streams, and Frigate's own live view switches from jsmpeg to MSE.
 
 ## 9. Phase 2: recordings (outline only)
 Frigate's review items and recordings for the cameras a person can view: a day timeline per camera, event and detection thumbnails, and clip playback with seeking, all through `can_view`. Clips are Range requests proxied from Frigate (see APP-STANDARD 3 on seekable files). This needs its own design round before it's built.
