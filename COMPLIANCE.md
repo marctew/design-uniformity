@@ -2,6 +2,19 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
+## v1.35 (2026-12-15): APP-STANDARD 4, the client's address, spelt out
+
+Wording only, from the 15 Dec sweep (v1.32 and v1.26 below): the lockout test also covers made-up `X-Forwarded-For`; the app's `<APP>_TUNNEL_PEER` is passed to `init_api(..., tunnel_peer=)`; checks that only refuse a request carrying `CF-Connecting-IP` stay as they are; an ASGI server compares the real socket peer before any `X-Forwarded-For` rewrite. No design file changed, so the updater brings nothing.
+
+Check: `grep -n tunnel_peer=` in the app's `init_api(...)` call, and the `X-Forwarded-For` lockout test.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| FileBox (410), Load In (408) | 2026-12-15 | app code | Already pass `tunnel_peer=` to `init_api` and test made-up `X-Forwarded-For` (v1.32 below). FileBox's MCP server is the ASGI model. | None. |
+| Groove Box (466) | 2026-12-15 | app code | Passes `tunnel_peer=` to `init_api`; `x_for=0` since before the sweep. | No `X-Forwarded-For` lockout test yet. |
+| Docket (414) | 2026-12-15 | app code | Safe: its MCP server's uvicorn believes `X-Forwarded-For` only from the connector (`forwarded_allow_ips`), so a LAN client can't pick its key. | Not the shape above: uvicorn rewrites `scope["client"]` before the lockout, so its `CF-Connecting-IP` branch never fires and it keys on cloudflared's `X-Forwarded-For` instead. Move `ProxyHeadersMiddleware` inside the lockout as FileBox's does; `init_api` without `tunnel_peer=`. |
+| Box Office (459), Control Room (996), DoorMan (706), HomeForm (460), Muddy Paws (458), PodBridge (456), SafeHarbour (464), Encore (418), WebTV (401), BrokeFix (409) | 2026-12-15 | app code | Their own lockouts already follow v1.32. | `init_api` without `tunnel_peer=`, so `du_api` reads `DU_TUNNEL_PEER`: harmless while both default to 192.168.4.122; add it when next in each app. |
+
 ## v1.32 (2026-12-08): `CF-Connecting-IP` only from the tunnel's connector
 
 `du_api.py`'s `client_address()` keyed the bad-token lockout on `CF-Connecting-IP` whenever it was there, from any peer. A LAN client could send a different made-up header with each try, get a fresh lockout counter each time, and so dodge the lockout. Low impact (tokens are 256-bit, and an app with `API_PUBLIC=0` refuses any request carrying the header), but wrong. Fixed in `du_api.py`: the header is trusted only when `remote_addr` is the connector (`DU_TUNNEL_PEER`, default 192.168.4.122, cloudflared on LXC 702; or `init_api(..., tunnel_peer=)`), otherwise the key is `remote_addr`. Requests from the connector are keyed exactly as before. `check_du_api.py` covers a faked header from a LAN peer, the connector, `DU_TUNNEL_PEER` and `tunnel_peer=`. Apps get it with the next release through the updater; nothing to change in their `init_api(...)` calls. An app behind anything that changes the TCP peer (Docker's userland proxy, say, for Binge Stats on 406) should check its tunnel requests still arrive from 192.168.4.122, and set `DU_TUNNEL_PEER` if not; otherwise every tunnel reader shares one lockout key again.
