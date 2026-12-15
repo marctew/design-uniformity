@@ -17,6 +17,7 @@ The rule is now in APP-STANDARD 4 for every app's own lockout: behind the tunnel
 - HomeForm (460): `auth.py` (579dc93, on `flask`)
 - Muddy Paws (458): `auth.py` and ingest (c6b2a79, `PAWS_TUNNEL_PEER`)
 - ControlRoom (996): `auth.py` (082ce64)
+- Junk Drawer (465): `auth.py` and the device-token lockout in `devices.py`/`api_device.py`, both through `devices.client_addr()` (c659f09, `JUNKDRAWER_TUNNEL_PEER`). Missed on 8 Dec; fixed and deployed 15 Dec.
 
 `du_api.py`'s part arrives with each app's design update to v1.32 (released and promoted 8 Dec; Binge Stats taken by hand the same night, 735a33b, its tunnel traffic checked to reach the container from 192.168.4.122, so no `DU_TUNNEL_PEER` needed in Docker).
 
