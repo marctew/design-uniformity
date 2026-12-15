@@ -19,6 +19,17 @@ The rule is now in APP-STANDARD 4 for every app's own lockout: behind the tunnel
 - ControlRoom (996): `auth.py` (082ce64)
 - Junk Drawer (465): `auth.py` and the device-token lockout in `devices.py`/`api_device.py`, both through `devices.client_addr()` (c659f09, `JUNKDRAWER_TUNNEL_PEER`). Missed on 8 Dec; fixed and deployed 15 Dec.
 
+Missed on 8 Dec too, found by grepping every app LXC for `CF-Connecting-IP` and fixed and deployed on 15 Dec, each with `<APP>_TUNNEL_PEER=192.168.4.122` in its env file. Five of them also ran ProxyFix with `x_for=1` (see v1.26), so `X-Forwarded-For` was a second way round the lockout, and a way to pass as the connector; each now has `x_for=0`, with tests for both headers that fail on the old code:
+
+- BrokeFix (409): `auth.py` `client_addr()`, the login lockout and the Monzo webhook rate limit; `x_for=0` (333bc1c on `claude/magical-davinci-sxs9fv`, the branch 409 runs; 515 pass, 2 in `test_safe_to_spend.py` already failing before)
+- FileBox (410): `web.py` `client_address()` (login, share-link passwords) and the MCP server's bad-key lockout, which now checks the socket peer before applying `X-Forwarded-For`; `du_api` given the same setting; `x_for=0` (33ee5b1, 138 pass). Its env line loads at the next restart (a scan was running); the code's default is the same.
+- Groove Box (466): `auth.py` `client_addr()`, login and the Settings password change; `du_api` given the same setting (2216b03, 358 pass). Already `x_for=0`.
+- Load In (408): `auth.py` and the machine-token lockout in `devices.py`, one helper; `du_api` given the same setting; `x_for=0` (5ea3d2a, 202 pass)
+- WebTV (401): `auth.py` `client_addr()`; `x_for=0` (48b62e7, 136 pass). Reached through Tailscale, not the tunnel.
+- BeatMapper (705): `auth.py` `client_ip()`; `x_for=0` (234f6de, 85 pass)
+
+Checked and fine: Encore (`ENCORE_TRUSTED_PROXY=192.168.4.122`, the same rule), marctew.com (`TRUST_PROXY=0`, so `remote_addr` only), Steve (always counts the peer too), Open House (logs the header, no lockout). claude-ops (995) isn't an SSH host, so it wasn't grepped.
+
 `du_api.py`'s part arrives with each app's design update to v1.32 (released and promoted 8 Dec; Binge Stats taken by hand the same night, 735a33b, its tunnel traffic checked to reach the container from 192.168.4.122, so no `DU_TUNNEL_PEER` needed in Docker).
 
 Encore (`visitor()` with `ENCORE_TRUSTED_PROXY`), Steve, and Vital Signs (`tunnel_peer()` and `client_addr()` with `VITALSIGNS_TUNNEL_PEER`) already follow the rule; Encore and Vital Signs are the models.
@@ -74,7 +85,7 @@ Check: `grep -rn ProxyFix` in the package shows `x_for=0`, and a test posts to `
 
 | App | Date | Release | Fixed | Left |
 |---|---|---|---|---|
-| Every app on the standard | 2026-12-08 | – | Every app is fixed and live, or had nothing to do (rows below). | None. |
+| Every app on the standard | 2026-12-08 | – | Every app is fixed and live, or had nothing to do (rows below). | Six were missed and fixed on 2026-12-15 (the last rows). |
 | The Back Room (455) | 2026-12-08 | app code (not a design file) | `x_for=0` and the login lockout now keyed on `CF-Connecting-IP`, else `remote_addr` (it was `remote_addr` alone); tests (dd81fde, 124 pass). LAN only, not on the tunnel. Toy sync's headset address is only used for LAN or tailnet requests, so it's unaffected. | None. |
 | PodBridge (456) | 2026-12-08 | app code (not a design file) | `x_for=0` and the lockout keyed on `CF-Connecting-IP`, else `remote_addr` (it was `remote_addr` alone); tests (396dd51, 309 pass). Healthy; login loads through the tunnel. | None. |
 | Vital Signs (457) | 2026-12-08 | app code (not a design file) | Nothing to do: no ProxyFix, no lockout, never reads the client address, not on the tunnel. | None. |
@@ -90,6 +101,12 @@ Check: `grep -rn ProxyFix` in the package shows `x_for=0`, and a test posts to `
 | Steve (997) | 2026-12-08 | app code (not a design file) | Nothing to do: built with `x_for=0` in its port. Its lockout counts the direct peer as well as `CF-Connecting-IP`, but only `/alexa` is routed through the tunnel, so the login never sees cloudflared's address. | None. |
 | claude-ops (995) | 2026-12-08 | app code (not a design file) | Nothing to do: FastAPI on uvicorn with `proxy_headers=False`, no ProxyFix. The admin web UI is LAN only. | None. |
 | DoorMan (706) | 2026-12-07 | v1.26 plus the `door` glyph (`glyph-door`, copied by hand) | New to the standard, built with `x_for=0` from the start: `test_auth.py` sends `X-Forwarded-For: 8.8.8.8` to `/setup` and `remote_addr` stays put. APP-STANDARD 12 headers with a test, hashed CSP, 375px and both themes checked; 33 tests pass on the host. Tunnel, zone rules (in the shared Cache Rules, the zone being at 10) and Access done. | The updater's first run: its deploy key is read-only, so it can't push its commit. Re-run once `door` is in a stable release. |
+| BrokeFix (409) | 2026-12-15 | app code (not a design file) | Missed on 8 Dec: `x_for=1` explicitly. Now `x_for=0`, with the v1.32 fix (333bc1c on `claude/magical-davinci-sxs9fv`). | None. |
+| FileBox (410) | 2026-12-15 | app code (not a design file) | Missed on 8 Dec: ProxyFix's default `x_for=1`. Now `x_for=0`, with the v1.32 fix (33ee5b1). | None. |
+| Load In (408) | 2026-12-15 | app code (not a design file) | Missed on 8 Dec: ProxyFix's default `x_for=1`. Now `x_for=0`, with the v1.32 fix (5ea3d2a). | None. |
+| WebTV (401) | 2026-12-15 | app code (not a design file) | Missed on 8 Dec: `x_for=1` explicitly (on by default through `WEBTV_TRUST_PROXY`). Now `x_for=0`, with the v1.32 fix (48b62e7). | None. |
+| BeatMapper (705) | 2026-12-15 | app code (not a design file) | Missed on 8 Dec: ProxyFix's default `x_for=1`. Now `x_for=0`, with the v1.32 fix (234f6de). | None. |
+| Exit Lane (704) | 2026-12-15 | app code (not a design file) | Missed on 8 Dec: ProxyFix's default `x_for=1`, so its login lockout and `du_api`'s, both keyed on `remote_addr`, could be dodged with a new `X-Forwarded-For` each try. Now `x_for=0`, with a test (71859f2, 20 pass). It never reads `CF-Connecting-IP` itself. | None. |
 
 ## v1.23 (2026-12-02): printing with the theme on System
 
