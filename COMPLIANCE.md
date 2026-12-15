@@ -28,7 +28,7 @@ Missed on 8 Dec too, found by grepping every app LXC for `CF-Connecting-IP` and 
 - WebTV (401): `auth.py` `client_addr()`; `x_for=0` (48b62e7, 136 pass). Reached through Tailscale, not the tunnel.
 - BeatMapper (705): `auth.py` `client_ip()`; `x_for=0` (234f6de, 85 pass)
 
-Checked and fine: Encore (`ENCORE_TRUSTED_PROXY=192.168.4.122`, the same rule), marctew.com (`TRUST_PROXY=0`, so `remote_addr` only), Steve (always counts the peer too), Open House (logs the header, no lockout). claude-ops (995) isn't an SSH host, so it wasn't grepped.
+Checked and fine: Encore (`ENCORE_TRUSTED_PROXY=192.168.4.122`, the same rule), marctew.com (`TRUST_PROXY=0`, so `remote_addr` only), Steve (always counts the peer too), Open House (logs the header, no lockout). claude-ops (995), checked in its repo (`main`, 793fd7f) as it isn't an SSH host: nothing reads `CF-Connecting-IP` or `X-Forwarded-For`; the web UI's login lockout keys on the socket peer with uvicorn's `proxy_headers=False`, and the tunnelled MCP server has no per-address lockout (bearer token plus Cloudflare Access JWT).
 
 `du_api.py`'s part arrives with each app's design update to v1.32 (released and promoted 8 Dec; Binge Stats taken by hand the same night, 735a33b, its tunnel traffic checked to reach the container from 192.168.4.122, so no `DU_TUNNEL_PEER` needed in Docker).
 
