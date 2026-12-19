@@ -2,6 +2,14 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
+## Headroom (203) brought up to the standard (2026-12-19, on v1.35)
+
+Built standalone in Docker on 18 Dec; brought up to `APP-STANDARD.md`, `DESIGN-SPEC.md`, `PWA-ICONS.md` and `API-STANDARD.md` the next day (its repo's `docs/superpowers/specs/2026-12-19-app-standard-compliance-design.md`). Checked by hand and by its tests (227), on the LAN and through the tunnel from another LXC.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| Headroom (203) | 2026-12-19 | v1.35, app v2.0.0 | Design files at the release, on the updater (`state_owner = "headroom"`, since the service isn't root). The shared shell with the sidebar foot and About; no local stand-ins for shared rules; both themes; 375px (file rows carry their size and saving on a second line). `/healthz`, `scripts/update.sh`, the unit as section 3. Caching as section 12: through the tunnel static is `no-cache`, `/api/status` is `no-store` and `DYNAMIC`, never `HIT`. `ProxyFix` with `x_for=0`; the lockout keyed on `CF-Connecting-IP` only from `HEADROOM_TUNNEL_PEER`, passed to `init_api(..., tunnel_peer=)`, with the made-up `CF-Connecting-IP` and `X-Forwarded-For` tests; tunnel requests seen arriving from 192.168.4.122. `safe_next` as Junk Drawer's. Pocket ID client `headroom` on `household-marc`, the secret sealed across. `/api/v1` passes `check_api.py` on the LAN and answers 403 through the tunnel (`API_PUBLIC=0`). In both shared Cache Rules; tunnel config v209. | A scoped `.tiles-wrap .stat-sub` override lets Overview's tile sub-lines wrap (a candidate for the shared `stat-sub`). The sprite has no gauge or disk glyph: Calibration uses `chart`, the disk `refresh`. The theme partials' inline scripts are allowed in its CSP by hash, worked out at start. Marc still to check on the iPhone off Wi-Fi and link Pocket ID. Docker, its image and the Docker files go after 2026-12-26. Not in a PBS job; Proxmox can't snapshot 203. |
+
 ## v1.35 (2026-12-15): APP-STANDARD 4, the client's address, spelt out
 
 Wording only, from the 15 Dec sweep (v1.32 and v1.26 below): the lockout test also covers made-up `X-Forwarded-For`; the app's `<APP>_TUNNEL_PEER` is passed to `init_api(..., tunnel_peer=)`; checks that only refuse a request carrying `CF-Connecting-IP` stay as they are; an ASGI server compares the real socket peer before any `X-Forwarded-For` rewrite. No design file changed, so the updater brings nothing.
