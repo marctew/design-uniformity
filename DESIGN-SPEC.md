@@ -112,7 +112,7 @@ The numbers in brackets are contrast ratios for the button text, checked in each
 
 | Category | Custom apps |
 |---|---|
-| Media | Binge Stats, The Back Room, PodBridge, Pinnarr |
+| Media | Binge Stats, The Back Room, PodBridge, Pinnarr, Headroom |
 | Downloads | Encore, iPlayer Downloader |
 | Infrastructure | claude-ops, SafeHarbour, DoorMan |
 | Home | HomeForm, Vital Signs |
