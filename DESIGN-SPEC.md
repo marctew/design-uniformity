@@ -41,7 +41,7 @@ The accent colour says which category an app belongs to (section 3.3). The app i
 | `templates/macros/ui.html` | Jinja components: page_header, stat_tile, empty_state, tabs, badge, progress, banner, kebab, confirm_button, field | Jinja apps |
 | `templates/base.html` + `partials/` | The app shell: sidebar, top bar, bottom nav, toasts, theme head and theme switch | Starting a new app |
 | `js/icons.js`, `js/toast.js`, `js/chart-palette.js` | Glyph strings, toasts, and chart colours for vanilla JS | Apps without Jinja, Alpine or htmx |
-| `brand/` | Each app's icon (Binge Stats, The Back Room, Encore, PodBridge, claude-ops, Muddy Paws, Docket), the app-icon template and a teal example (Vital Signs uses it) | Making an app icon |
+| `brand/` | Each app's icon (Binge Stats, The Back Room, Encore, PodBridge, claude-ops, Muddy Paws, Docket, Pit Board and others), the app-icon template and a teal example (Vital Signs uses it) | Making an app icon |
 | `tools/du_sync.py` | The updater: runs on each app's host and keeps its copy of these files on the current release (section 18) | Installing an app's updates |
 | `tools/du_flask.py` + `templates/partials/design_card.html` + `js/design-card.js` | The Settings card for the updater (7.14) | Every Flask app |
 | `tools/du_auth.py` + `templates/partials/sso_button.html` + `sso_card.html` | Sign in with Pocket ID: the login button and the Settings card (`APP-STANDARD.md` 14) | Apps that take single sign-on |
@@ -112,7 +112,7 @@ The numbers in brackets are contrast ratios for the button text, checked in each
 
 | Category | Custom apps |
 |---|---|
-| Media | Binge Stats, The Back Room, PodBridge, Pinnarr, Headroom |
+| Media | Binge Stats, The Back Room, PodBridge, Pinnarr, Headroom, Pit Board |
 | Downloads | Encore, iPlayer Downloader |
 | Infrastructure | claude-ops, SafeHarbour, DoorMan |
 | Home | HomeForm, Vital Signs |
