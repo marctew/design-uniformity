@@ -2,6 +2,14 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
+## Pitwall (472) built to the standard (2026-12-24, on v1.35)
+
+New app. Checked by hand and by its tests (900, 137 of which need recordings that aren't in git), on the LAN and through the tunnel from another LXC.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| Pitwall (472) | 2026-12-24 | v1.35, app v0.1.0 | Design files at the release, on the updater (`state_owner = "pitwall"`). The shared shell with the sidebar foot and About; both themes; 375px (session rows carry the car, result and best lap on extra lines). `/healthz`, `scripts/update.sh`, the unit as section 3. Caching as section 12: through the tunnel static is `no-cache`, pages are `no-store` and `DYNAMIC`, never `HIT`. `ProxyFix` with `x_for=0`; the lockout uses `CF-Connecting-IP` only from `PITWALL_TUNNEL_PEER`. `/setup`, `/ingest` and `/api/v1` are refused through the tunnel, the last two by the tunnel's own rules as well as the app | Marc to link Pocket ID; the ControlRoom boot map; HomeForm's Apps widget |
+
 ## Headroom (203) brought up to the standard (2026-12-19, on v1.35)
 
 Built standalone in Docker on 18 Dec; brought up to `APP-STANDARD.md`, `DESIGN-SPEC.md`, `PWA-ICONS.md` and `API-STANDARD.md` the next day (its repo's `docs/superpowers/specs/2026-12-19-app-standard-compliance-design.md`). Checked by hand and by its tests (227), on the LAN and through the tunnel from another LXC.
