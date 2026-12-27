@@ -48,6 +48,7 @@ The accent colour says which category an app belongs to (section 3.3). The app i
 | `tools/release.py` + `tools/try_first.json` | Signs a release, sends it to the apps that go first, then to the rest (18.1) | Publishing a change, on Marc's PC |
 | `tools/du_lint.py` | Checks an app against this spec: colours, copied parts, headers, phone width, a clean install (18.3) | After changing an app |
 | `tools/check_css.py` + `tools/css_known.json` | Contrast, and `uniform.css` against its Tailwind twin (18.3) | After changing either |
+| `tools/check_parts.mjs` | The shared parts in a real browser: phone widths, both themes, the sign-in page, Undo (needs node and playwright) | After changing the CSS or `js/toast.js` |
 | `tools/check_release.py`, `tools/check_du_lint.py` | Checks for those two tools | After changing either |
 | `tools/check_du_sync.py` | Checks for the updater against fake releases (Linux, as root) | After changing the updater |
 | `tools/check_du_auth.py` | Checks for `du_auth.py` against a fake Pocket ID | After changing `du_auth.py` |
@@ -70,14 +71,14 @@ All colours are CSS custom properties holding space-separated **R G B** triples,
 | `--border` | `#272c3b` | `#dee2eb` | Every hairline (1px) |
 | `--text` | `#e8ebf2` | `#141721` | Body text, values |
 | `--muted` | `#929aaf` | `#5f677d` | Secondary text, labels, idle nav, table headers |
-| `--faint` | `#5c6378` | `#969daf` | Hints, placeholders, idle icons, counts in brackets |
+| `--faint` | `#7d869c` | `#646c81` | Hints, placeholders, idle icons, counts in brackets |
 | `--accent` | `#8b5cf6` | `#7c3aed` | Primary buttons, active nav, focus rings, links on hover |
 | `--accent-2` | `#ec4899` | `#db2777` | Gradient partner only (never on its own) |
 | `--on-accent` | `#ffffff` | `#ffffff` | Text on a filled accent button |
-| `--success` | `#34d399` | `#059669` | Done, online, running, OK |
-| `--info` | `#38bdf8` | `#0284c7` | In progress, neutral information, "streaming" |
-| `--warning` | `#fb923c` | `#ea580c` | Degraded, needs a look, paused |
-| `--danger` | `#f87171` | `#dc2626` | Failed, offline, destructive actions |
+| `--success` | `#34d399` | `#046c4e` | Done, online, running, OK |
+| `--info` | `#38bdf8` | `#036196` | In progress, neutral information, "streaming" |
+| `--warning` | `#fb923c` | `#a03a08` | Degraded, needs a look, paused |
+| `--danger` | `#f87171` | `#b41818` | Failed, offline, destructive actions |
 
 In Binge Stats these status colours are called `play`, `stream` and `transcode`. The Tailwind preset keeps those as aliases, so Binge doesn't need to change.
 
@@ -215,9 +216,10 @@ sidebar offers it.
 - **Order on a page:**
   1. page header;
   2. banners, which are for page-level problems only;
-  3. at-a-glance tiles;
-  4. the main list or chart;
-  5. secondary sections.
+  3. what needs you, with the button that deals with it (`needs`, 7.18). Nothing needs you: leave it out;
+  4. at-a-glance tiles;
+  5. the main list or chart;
+  6. secondary sections.
 - **Sub-pages:** use the `tabs` strip, which scrolls sideways on phones and never wraps.
 
 ### 6.2 More in the bottom nav
@@ -293,10 +295,12 @@ Keep the text to one or two words. Add a dot or glyph only when the badge stands
 ### 7.5 Stat tiles (`stat_tile`)
 
 - **Contents:** an eyebrow label, a big tabular value, one sub-line (context, never a second number to compare), and an optional glyph in a 15% tint of its tone.
+- **Phones:** the sub-line wraps, so it's never cut off. In `.grid-tiles` under 480px the glyph hides, because two tiles across leave no room for it beside the value.
 - **Tones:** pick the tone by meaning. `accent` is the default; use success, info, warning or danger only when the number is a status.
 
 ### 7.6 Tables
 
+- **A table or rows?** A table is for comparing numbers down a column. A list of things you open or act on is `du-rows` (7.18), which fits a phone without scrolling sideways.
 - **Header cells:** caps 12px muted (`.th` / `.table th`).
 - **Body cells:** 14px, with hairlines between rows and a faint hover.
 - **Width:** always wrap the table in `.scroll-x` (`overflow-x-auto`) so it scrolls inside its card on phones, with `scroll-fade` (7.17) so a cut-off column fades rather than stopping dead.
@@ -325,10 +329,12 @@ Keep the text to one or two words. Add a dot or glyph only when the badge stands
 | Kind | For | Placement |
 |---|---|---|
 | **Banner** | A page-level problem that persists: a service down or a setting missing. Danger or warning. Always says what to check. | Top of `<main>`, above everything |
-| **Toast** | The result of an action you just took ("Moved. It's High priority now…", "Can't reach the Pi in the garage") | Bottom centre on phones, above the bottom nav. Bottom right on desktop. Fades out after about 4.5 s. |
+| **Toast** | The result of an action you just took ("Moved. It's High priority now…", "Can't reach the Pi in the garage") | Bottom centre on phones, above the bottom nav. Bottom right on desktop. Fades out after about 4.5 s, or 10 s with Undo. |
 | **Flash** | The result of a full-page form post | Top of `<main>`, success or danger tint |
 
-There are no modal alerts, and never `window.confirm()`. A destructive action asks first with the `confirm_button` macro: an inline popover by the button with the question, **Cancel** and a danger button naming the action ("Delete this channel? Nothing more is sent to it." / Cancel / Delete channel). It closes on Cancel, Escape or a click outside. The popover floats over the page, **above the button** (below it only when there's no room above), and follows it as the page scrolls. So a scrolling table or card never clips it, gains a scrollbar or jumps to make room. `js/confirm.js` places it (`duPlace(pop, button)`), for the macro too, so Alpine apps load `js/confirm.js` as well. Use a modal only for a confirm that needs a lot of reading, and keep it rare. Apps without Alpine put `data-confirm="Question?"` on the form (or on one button) and load `js/confirm.js`, which shows the same popover; the danger button repeats the submit button's label unless `data-confirm-yes` says otherwise. In a click handler, `if (!(await duConfirm(button, question, yes))) return;` does the same.
+**Undo instead of asking.** When the server can really put something back exactly as it was (a move to Trash, an archive, a tag), do it straight away and show a toast with **Undo**, rather than asking first. Never fake it by waiting before the server is told. The toast stays for 10 seconds, and as long as the pointer or the keyboard is on it; the thing can still be put back from its own page afterwards. Use `toast(message, "ok", { action: "Undo", onAction })` in `js/toast.js`, or `undo_url` with `partials/toast.html`. Anything that can't be put back still asks first, as below, and so does anything that reaches other people or a real device.
+
+There are no modal alerts, and never `window.confirm()`. A destructive action that can't be undone asks first with the `confirm_button` macro: an inline popover by the button with the question, **Cancel** and a danger button naming the action ("Delete this channel? Nothing more is sent to it." / Cancel / Delete channel). It closes on Cancel, Escape or a click outside. The popover floats over the page, **above the button** (below it only when there's no room above), and follows it as the page scrolls. So a scrolling table or card never clips it, gains a scrollbar or jumps to make room. `js/confirm.js` places it (`duPlace(pop, button)`), for the macro too, so Alpine apps load `js/confirm.js` as well. Use a modal only for a confirm that needs a lot of reading, and keep it rare. Apps without Alpine put `data-confirm="Question?"` on the form (or on one button) and load `js/confirm.js`, which shows the same popover; the danger button repeats the submit button's label unless `data-confirm-yes` says otherwise. In a click handler, `if (!(await duConfirm(button, question, yes))) return;` does the same.
 
 ### 7.11 Empty states (`empty_state`)
 
@@ -402,6 +408,27 @@ From Binge Stats (its dashboard's "Airing this week" row). A row that scrolls si
 - **What it does:** a 48px mask gradient on the side that has more to scroll. At the start only the right edge fades; part way, both; at the end the right fade goes and the last item shows in full. It eases in and out over 0.2s (none with reduced motion).
 - **How:** `js/scroll-fade.js` sets `data-fade-l` and `data-fade-r` from the scroll position, on load, scroll and resize, after an htmx swap and when a row's size changes. A page that changes a row some other way calls `duScrollFade()`. Without the script nothing fades, which is the old look, not a broken one.
 - **Not** a gradient overlay in a colour: the mask fades the content itself, so it works on any background, in both themes, with no extra elements.
+
+### 7.18 Lists, filters and what needs you
+
+From DU 2.0. Class names start `du-`, because apps already had a `.chip`, a `.tl` and a `.card-head` of their own. **When an app takes one of these, delete its own version in the same change.** All of them are on `preview.html`. The CSS is the same block of text in `uniform.css` and `tailwind-components.css`, and `check_css.py` fails if the two differ.
+
+| Part | Class | For |
+|---|---|---|
+| Needs you | `du-needs` (warning), `du-needs-danger`, `du-needs-quiet`; the `needs` macro | What to act on, first on the page, with its button. At most three; more than that is a list. Quiet is for a nudge that isn't a problem |
+| Filter chips | `du-chips` > `du-chip`; the `chips` macro | Filters with counts. A link with `aria-current="true"`, or a button with `aria-pressed`. One row that scrolls sideways, with `scroll-fade` |
+| Rows | `du-rows` > `du-row` > `du-row-lead`, `du-row-main` (`du-row-title`, `du-row-sub`), `du-row-end` | Lists of things. The lead takes a `tone-*`. The title is one line, with `title` holding the full text; the sub-line wraps |
+| Card head | `du-card-head` | A card's title and its action, above rows |
+| Bulk bar | `du-bulkbar` | "3 picked" and what to do with them. Only there while something's ticked. Sits above the bottom nav |
+| Timeline | `ol.du-timeline` > `li` > `time`, `div` | What happened, in order |
+| Bars | `du-bar` > label, `du-bar-track` > `i`, value | A few shares side by side. More than about eight is a chart (11) |
+| Names and values | `dl.du-kv`; the `kv` macro | Details. A missing value is – |
+| Columns | `du-stack`, `du-cols-2`, `du-cols-3`, `du-cols-main` | One column on phones, side by side from 1024px. `main` is two thirds and one third |
+| Settings | `du-settings` | One column of cards, up to 720px wide |
+| Sign-in page | `body.du-signin` > `main.card`, with `du-signin-brand` | Pages outside the shell: sign in, first set-up |
+| Top bar name | `topbar-brand`, with `brand` | The icon and name in the phone's top bar |
+
+`sr-only` and `text-success`, `text-info`, `text-warning` and `text-danger` are in `uniform.css` too, under Tailwind's names.
 
 ## 8. States and live data
 
@@ -608,8 +635,8 @@ Scrollbars are thin, rounded and quiet until hovered, and they follow the theme.
 - **No zoom on focus:** iOS zooms into any text field under 16px when it's tapped. `uniform.css` and `tailwind-components.css` make every typed field (input, select, textarea) 16px on `pointer: coarse`, with `!important` so no app style can undo it. Never use `maximum-scale=1` or `user-scalable=no` instead: that blocks pinch zoom.
 - **Touch targets:** at least 44px on touch devices. `btn-icon` grows on `pointer: coarse`, and the bottom nav items are full height.
 - **Contrast:**
-  - body and muted text pass AA in both themes;
-  - `--faint` is only for hints, placeholders and decoration, never essential text;
+  - body, muted, faint and status text pass AA (4.5:1) on every background in both themes, and so do status badges;
+  - `--faint` is still only for hints, placeholders and decoration, never essential text;
   - accent button text is checked per family (3.3).
 - **Labels:** every icon-only control has `aria-label` and `title`, and decorative glyphs have `aria-hidden="true"` (the macros do this).
 - **Colour is never the only signal:** a badge always has a word, and a status dot has a label.
@@ -705,7 +732,7 @@ Setting a host up:
 
 ### 18.3 Checks
 
-`.github/workflows/checks.yml` runs every `tools/check_*.py` that checks this repo, on every push.
+`.github/workflows/checks.yml` runs every `tools/check_*` that checks this repo, on every push.
 
 - **`check_css.py`:** 4.5:1 contrast for text, badges and buttons on every background, both themes and every accent; and the same tokens and classes in `uniform.css` and `tailwind-components.css`. What fails today is listed in `css_known.json`, which may only get shorter. After fixing one, run it with `--write` and read the diff.
 - **`du_lint.py <app's checkout>`:** colour names that don't exist, stray hex colours, shared parts copied or changed in the app. `--start` also installs the app from scratch in a temp folder and starts it with no data, then checks its response headers and that pages fit a 375px phone; `--url` checks a running one. Mark a colour that's meant to be there with a `du-ok` comment saying why. Keep its results out of this repo: it's public.
@@ -750,3 +777,4 @@ Setting a host up:
 | 2026-12-15 | `APP-STANDARD.md` 4, the client's address for every lockout, from the sweep that found seven apps missed on 8 Dec (`COMPLIANCE.md` v1.32 and v1.26): the test also sends made-up `X-Forwarded-For`; the app's own `<APP>_TUNNEL_PEER` goes to `init_api(..., tunnel_peer=)` so one setting moves every lockout; checks that only refuse a request carrying the header stay as they are; an ASGI server compares the real socket peer, with `ProxyHeadersMiddleware` inside the lockout and uvicorn's `proxy_headers` off. Wording only: no design file changes. | FileBox, Load In (the rest: `COMPLIANCE.md` v1.35) |
 | 2026-12-27 | The `headphones` and `mic` glyphs (9.3, 9.4), from Pitwall's Windows app. `headset` is a VR headset, so it isn't for sound. | – |
 | 2026-12-27 | Safer releases. They're signed on Marc's PC and the updater checks the signature (18.2). Docket and Headroom take each one first, on the `next` tag, and `release.py promote` checks them before moving `stable` (18.1). A release that only changes documents no longer restarts an app. The updater refuses to go back a version by accident, and keeps its own record in a folder only root can read. Every push runs the checks, with new ones for contrast and for the two CSS files, and `du_lint.py` checks an app (18.3). The Tailwind entry's About icon used `--r-sm`, which it doesn't define, so its corners were square; now 8px, as in `uniform.css`. | – |
+| 2026-12-27 | **DU 2.0.** Hints and status text you can read: `--faint` changes in both themes, and `--success`, `--info`, `--warning` and `--danger` in light, so all of them reach 4.5:1 everywhere they're used (3.1). New parts for lists, filters, timelines, settings, sign-in and what needs you (7.18), all prefixed `du-` so no app changes until it takes them. What needs you comes before the tiles (6). Undo in place of asking first, where the server can really put it back (7.10), in `js/toast.js` and `partials/toast.html`. Rows rather than a table for things you open (7.6). A stat tile's small line wraps, and its glyph hides on phones (7.5). `needs`, `chips` and `kv` macros. | – |

@@ -18,7 +18,7 @@
            border: 1px solid rgb(var(--border)); background: rgb(var(--surface)); color: rgb(var(--text)); cursor: pointer; font: 11px var(--font); }
   .glyph:hover { border-color: rgb(var(--accent) / .6); color: rgb(var(--accent)); }
   .glyph .g { width: 24px; height: 24px; } .glyph span { color: rgb(var(--muted)); }
-  .demo-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .demo-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
   .jobrow { display: flex; gap: 12px; padding: 12px; } .jobrow .thumb { width: 48px; }
   .typescale > * + * { margin-top: 10px; }
   .preview-sidebar { position: static; display: flex; width: 240px; height: 360px; border-radius: 16px; border: 1px solid rgb(var(--border)); }
@@ -124,6 +124,29 @@
     </div>
   </section>
 
+  <section id="parts"><h2 class="h2">Parts for lists, filters and what needs you (7.18)</h2>
+    <div style="margin-top:12px">
+      <div class="du-needs"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><div class="du-needs-text"><strong>The garage Pi hasn't reported since 14:20</strong><div class="muted">Its last reading was 91% disk.</div></div><button class="btn btn-ghost">Look at it</button></div>
+      <div class="du-needs du-needs-danger"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><div class="du-needs-text"><strong>Last night's backup failed</strong><div class="muted">The array was full.</div></div><button class="btn btn-ghost">Run it again</button></div>
+      <div class="du-needs du-needs-quiet"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div class="du-needs-text"><strong>Two walks have no photos yet</strong></div><button class="btn btn-ghost">Add some</button></div>
+      <nav class="du-chips scroll-fade" aria-label="Filter"><button class="du-chip" aria-pressed="true">All <b>24</b></button><button class="du-chip" aria-pressed="false">Needs you <b>2</b></button><button class="du-chip" aria-pressed="false">Running <b>5</b></button><button class="du-chip" aria-pressed="false">Finished <b>17</b></button><a class="du-chip" href="#parts">Archived</a></nav>
+    </div>
+    <div class="du-cols-2" style="margin-top:16px">
+      <div class="card" style="overflow:hidden"><div class="du-card-head"><h3 class="h2">Displays</h3><a class="small muted" href="#parts">See all</a></div><div class="du-rows">
+        <div class="du-row"><span class="du-row-lead tone-success"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><div class="du-row-main"><div class="du-row-title" title="Kitchen">Kitchen</div><div class="du-row-sub">Calendar · seen just now</div></div><div class="du-row-end"><span class="badge-success">Online</span></div></div>
+        <div class="du-row"><span class="du-row-lead tone-warning"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/></svg></span><div class="du-row-main"><div class="du-row-title" title="Hallway, the long one above the stairs by the door">Hallway, the long one above the stairs by the door</div><div class="du-row-sub">Weather and trains · 4 seconds behind</div></div><div class="du-row-end"><span class="badge-warning">Slow</span></div></div>
+        <div class="du-row"><span class="du-row-lead "><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span><div class="du-row-main"><div class="du-row-title" title="Garage">Garage</div><div class="du-row-sub">Last seen 14:20</div></div><div class="du-row-end"><span class="badge-danger">Offline</span></div></div>
+      </div></div>
+      <div class="du-stack">
+        <div class="card card-pad"><ol class="du-timeline"><li><time>07:10</time><div><strong>Heating on</strong><div class="small muted">Downstairs, to 19°</div></div></li><li><time>08:45</time><div>Everyone out</div></li><li><time>16:02</time><div>Front door opened</div></li></ol></div>
+        <div class="card card-pad"><div class="du-bar"><span>Films</span><span class="du-bar-track"><i style="width:72%"></i></span><span class="tabular">7.2 TB</span></div><div class="du-bar"><span>Photos</span><span class="du-bar-track"><i style="width:18%"></i></span><span class="tabular">1.8 TB</span></div></div>
+        <div class="card card-pad"><dl class="du-kv"><dt>Address</dt><dd>https://an-app-with-a-long-name.example.co.uk/settings/tokens</dd><dt>Last checked</dt><dd>4 minutes ago</dd><dt>Next run</dt><dd>–</dd></dl></div>
+      </div>
+    </div>
+    <div class="du-bulkbar" style="position:static"><strong>3 picked</strong><span style="flex:1"></span><button class="btn btn-ghost">Tag</button><button class="btn btn-ghost" id="undo-demo" onclick="toast('Moved 3 to Trash', 'ok', { action: 'Undo', onAction: () => toast('Put back') })">Move to Trash</button></div>
+    <div class="row" style="margin-top:12px"><span class="text-success">text-success</span><span class="text-info">text-info</span><span class="text-warning">text-warning</span><span class="text-danger">text-danger</span><span class="faint">faint</span><span class="muted">muted</span></div>
+  </section>
+
   <section><h2 class="h2">The shell</h2>
     <p class="muted">Sidebar from 1024px; a top bar plus bottom nav (up to five, then More) below that. Content max 1280px wide.</p>
     <div class="row" style="align-items:flex-start;margin-top:12px;gap:24px">
@@ -153,5 +176,6 @@ function copyGlyph(n) {
   (navigator.clipboard ? navigator.clipboard.writeText(svg) : Promise.reject()).then(() => toast(`Copied ${n}`), () => toast(`${n}: see glyphs/svg/${n}.svg`));
 }
 </script>
+<script type="module">import { toast } from "./js/toast.js"; window.toast = toast;</script>   <!-- not from file://: Undo needs a web server -->
 </body>
 </html>

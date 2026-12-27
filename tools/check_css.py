@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 KNOWN = Path(__file__).resolve().parent / "css_known.json"
 PLAIN, TAILWIND, ACCENTS = "css/uniform.css", "css/tailwind-components.css", "css/accents.css"
 NEED = 4.5
+TAILWIND_OWN = {"sr-only", "text-success", "text-info", "text-warning", "text-danger", "h-5", "w-5"}     # utilities it makes itself
 
 
 def read(name: str) -> str:
@@ -79,6 +80,12 @@ def contrast() -> dict:
 
 
 # ---------------------------------------------------------------- parity
+def shared_block(name: str) -> str:
+    """The parts that are plain CSS in both files, word for word."""
+    m = re.search(r"/\* ==== DU 2\.0 parts.*?end of the DU 2\.0 parts ==== \*/", (ROOT / name).read_text(encoding="utf-8"), re.S)
+    return m[0] if m else name
+
+
 def classes(css: str) -> set:
     names = set()
     for selector in re.findall(r"([^{};]+)\{", css):
@@ -96,11 +103,13 @@ def undefined(*css: str) -> set:
 
 def parity() -> dict:
     plain, tw, accents = read(PLAIN), read(TAILWIND), read(ACCENTS)
+    shared = re.sub(r"/\*.*?\*/", "", shared_block(PLAIN), flags=re.S)      # says .toast and .tone-*, which aren't in both
+    own = lambda css: classes(css.replace(shared, ""))
     a, b = themes(plain), themes(tw)
     return {
         "tokens_differ": sorted(f"{t}: --{n}" for t in a for n in a[t].keys() | b[t].keys() if a[t].get(n) != b[t].get(n)),
-        "only_plain": sorted(classes(plain) - classes(tw)),
-        "only_tailwind": sorted(classes(tw) - classes(plain)),
+        "only_plain": sorted(own(plain) - own(tw) - TAILWIND_OWN),
+        "only_tailwind": sorted(own(tw) - own(plain)),
         "undefined_plain": sorted(undefined(plain, accents)),
         "undefined_tailwind": sorted(undefined(tw, accents)),
     }
@@ -124,6 +133,8 @@ def main() -> int:
     for what, now in drift.items():
         wrong += [f"{what}: {n} is new" for n in now if n not in known[what]]
         wrong += [f"{what}: {n} is sorted now: take it out of {KNOWN.name}" for n in known[what] if n not in now]
+    if shared_block(PLAIN) != shared_block(TAILWIND):
+        wrong.append("the DU 2.0 parts block isn't the same text in both CSS files")
     for line in wrong:
         print("FAIL", line)
     print(f"{len(ratios)} contrast pairs, {len(low)} known to fail; {sum(map(len, drift.values()))} known differences "

@@ -43,7 +43,7 @@ python tools/release.py next 1.37      # Docket and Headroom take it tonight, or
 python tools/release.py promote 1.37   # checks those two, then everything else takes it
 ```
 
-Every push runs the checks in `tools/check_*.py` (`.github/workflows/checks.yml`).
+Every push runs the checks in `tools/check_*` (`.github/workflows/checks.yml`).
 
 On an app's host: write `/etc/design-uniformity/<app>.toml` (example in `DESIGN-SPEC.md` 18.1), then
 `sudo python3 tools/du_sync.py install /etc/design-uniformity/<app>.toml`. In a Flask app:
@@ -82,5 +82,6 @@ tools/                         du_sync.py (updater), du_flask.py (Settings card 
                                itself), check_css.py (contrast, and the two CSS files against each other; css_known.json
                                is what fails today), release.py and try_first.json (the apps that go first),
                                du_lint.py (checks an app's code and pages against all this),
-                               check_du_sync.py, check_release.py, check_du_lint.py, check_du_auth.py
+                               check_du_sync.py, check_release.py, check_du_lint.py, check_du_auth.py,
+                               check_parts.mjs (the parts in a real browser)
 ```

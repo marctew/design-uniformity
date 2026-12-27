@@ -26,6 +26,10 @@ jobs:
             run: sudo env "PATH=$PATH" "$(which python)" tools/check_release.py
           - name: Lint
             run: python tools/check_du_lint.py
+            browser: true
+          - name: Parts in a browser
+            run: node tools/check_parts.mjs
+            browser: true
           - name: Sign-in
             run: python tools/check_du_auth.py
           - name: API
@@ -42,4 +46,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q flask authlib requests
+      - if: matrix.browser
+        run: |
+          npm install -g --silent playwright
+          npx playwright install --with-deps chromium
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
       - run: ${{ matrix.run }}
