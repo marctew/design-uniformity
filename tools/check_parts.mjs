@@ -34,35 +34,37 @@ const base = `http://127.0.0.1:${server.address().port}`;
 let passed = 0, failed = 0;
 const check = (name, ok, detail = "") => { ok ? passed++ : failed++; console.log(`  ${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + JSON.stringify(detail)}`); };
 const browser = await chromium.launch(process.getuid?.() === 0 ? { args: ["--no-sandbox"] } : {});
-const open = async (url, width, extra = {}) => {
+const open = async (url, width, { wideFont, ...extra } = {}) => {
   const p = await browser.newPage({ viewport: { width, height: 780 }, reducedMotion: "reduce", ...extra });
   p.on("pageerror", (e) => check(`no script errors on ${url}`, false, e.message));
   await p.goto(base + url);
+  // Wider letters than most fonts, so what only just fits here doesn't depend on this machine's fonts.
+  if (wideFont) await p.addStyleTag({ content: "* { letter-spacing: 0.06em !important; }" });
   return p;
 };
 const wide = (p) => p.evaluate(() => {
   const inScroller = (e) => { for (e = e.parentElement; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).overflowX !== "visible") return true; return false; };
   const out = [...document.querySelectorAll("body *")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && !inScroller(e));
-  return { page: document.documentElement.scrollWidth, screen: document.documentElement.clientWidth, first: out[0]?.className || out[0]?.tagName };
+  return { page: document.documentElement.scrollWidth, screen: document.documentElement.clientWidth, first: out[0] && `${out[0].tagName}.${out[0].className}: ${out[0].textContent.trim().slice(0, 40)}` };
 });
 
 console.log("Phone widths, both themes");
-await Promise.all([320, 375, 1280].flatMap((w) => ["dark", "light"].map(async (theme) => {
-  const p = await open("/preview.html", w, { isMobile: w < 1000, hasTouch: w < 1000 });
-  await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+await Promise.all([320, 375, 1280].flatMap((w) => ["dark", "light", "wide font"].map(async (theme) => {
+  const p = await open("/preview.html", w, { isMobile: w < 1000, hasTouch: w < 1000, wideFont: theme === "wide font" });
+  await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme === "light" ? theme : "dark");
   const r = await wide(p);
   check(`${w}px ${theme}: nothing off the side`, r.page <= r.screen + 1 && !r.first, r);
   if (w < 1000 && theme === "dark") {
     const small = await p.$$eval("#parts button, #parts a.du-chip", (els) => els.filter((e) => e.classList.contains("du-chip") && e.getBoundingClientRect().height < 44).length);
     check(`${w}px: chips are 44px tall to a thumb`, small === 0, small);
   }
-  if (shots) await (await p.$("#parts")).screenshot({ path: `${shots}/parts-${w}-${theme}.png` });
+  if (shots && theme !== "wide font") await (await p.$("#parts")).screenshot({ path: `${shots}/parts-${w}-${theme}.png` });
   await p.close();
 })));
 
 console.log("Stat tiles (7.5)");
-{
-  const p = await open("/t/tiles", 375, { isMobile: true });
+for (const wideFont of [false, true]) {
+  const p = await open("/t/tiles", 375, { isMobile: true, wideFont });
   const r = await p.evaluate(() => [...document.querySelectorAll(".stat")].map((t) => {
     const sub = t.querySelector(".stat-sub"), value = t.querySelector(".stat-value"), icon = t.querySelector(".stat-icon");
     const range = document.createRange(); range.selectNodeContents(value);
@@ -70,9 +72,9 @@ console.log("Stat tiles (7.5)");
              over: range.getBoundingClientRect().right > t.getBoundingClientRect().right, icon: icon.getClientRects().length > 0 };
   }));
   check("the line under the figure isn't cut off", r.every((t) => !t.cut), r);
-  check("a long value stays in its tile", r.every((t) => !t.over), r);
+  check(`a long value stays in its tile${wideFont ? ", wide font" : ""}`, r.every((t) => !t.over), r);
   check("no icon on a phone's two-wide tiles", r.every((t) => !t.icon), r);
-  if (shots) await p.screenshot({ path: `${shots}/tiles.png` });
+  if (shots) await p.screenshot({ path: `${shots}/tiles${wideFont ? "-wide" : ""}.png` });
   await p.setViewportSize({ width: 1280, height: 780 });
   check("the icon's back on a desktop", await p.$eval(".stat-icon", (e) => e.getClientRects().length > 0));
   await p.close();

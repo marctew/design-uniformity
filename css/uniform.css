@@ -280,9 +280,12 @@ html.full-height, html.full-height body { overscroll-behavior: none; }
 .tone-info    { background: rgb(var(--info) / 0.15); color: rgb(var(--info)); }
 .tone-warning { background: rgb(var(--warning) / 0.15); color: rgb(var(--warning)); }
 .tone-danger  { background: rgb(var(--danger) / 0.15); color: rgb(var(--danger)); }
-/* Two tiles across a phone leave no room for the icon beside a long value. */
-@media (max-width: 479px) { .grid-tiles .stat-icon { display: none; } }
 @media (min-width: 640px) { .stat { padding: 20px; } .stat-value { font-size: 30px; line-height: 36px; } }
+/* Two tiles across a phone: no room for the icon beside a long value, and one that still doesn't fit wraps. */
+@media (max-width: 479px) {
+  .grid-tiles .stat-icon { display: none; }
+  .grid-tiles .stat-value { white-space: normal; overflow-wrap: anywhere; }
+}
 
 /* --------------------------------------------------------------- tables */
 .table { width: 100%; border-collapse: collapse; }
