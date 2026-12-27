@@ -45,7 +45,10 @@ The accent colour says which category an app belongs to (section 3.3). The app i
 | `tools/du_sync.py` | The updater: runs on each app's host and keeps its copy of these files on the current release (section 18) | Installing an app's updates |
 | `tools/du_flask.py` + `templates/partials/design_card.html` + `js/design-card.js` | The Settings card for the updater (7.14) | Every Flask app |
 | `tools/du_auth.py` + `templates/partials/sso_button.html` + `sso_card.html` | Sign in with Pocket ID: the login button and the Settings card (`APP-STANDARD.md` 14) | Apps that take single sign-on |
-| `tools/release.py` | Makes a release and promotes it to `stable` | Publishing a change |
+| `tools/release.py` + `tools/try_first.json` | Signs a release, sends it to the apps that go first, then to the rest (18.1) | Publishing a change, on Marc's PC |
+| `tools/du_lint.py` | Checks an app against this spec: colours, copied parts, headers, phone width, a clean install (18.3) | After changing an app |
+| `tools/check_css.py` + `tools/css_known.json` | Contrast, and `uniform.css` against its Tailwind twin (18.3) | After changing either |
+| `tools/check_release.py`, `tools/check_du_lint.py` | Checks for those two tools | After changing either |
 | `tools/check_du_sync.py` | Checks for the updater against fake releases (Linux, as root) | After changing the updater |
 | `tools/check_du_auth.py` | Checks for `du_auth.py` against a fake Pocket ID | After changing `du_auth.py` |
 | `tools/pocketid_app.py` + `tools/pocketid_inbox.py` | Setting an app up in Pocket ID (its client, group and secret), and receiving the secret sealed on the app's LXC (`APP-STANDARD.md` 14) | Run on 707 and the app's LXC, copied by hand; not by the updater |
@@ -648,16 +651,16 @@ This folder is the source of truth.
 ### 18.1 How changes reach the apps
 
 This folder is the git repo `github.com/marctew/design-uniformity` (public: there's nothing secret in a design system).
-- **Releases:** `python tools/release.py 1.1` writes `version.json` and `MANIFEST.sha256`, commits, and tags `v1.1`. Nothing reaches an app yet.
-- **Testing a release:** pin one app to it (`channel = "v1.1"` in its config) and press **Check now** there.
-- **Going live:** `python tools/release.py promote 1.1` points the `stable` tag at it. GitHub caches tag downloads for a minute or so, so a Check now straight after promoting can still say "Up to date"; try again a minute later. Every app on `stable` picks it up in its nightly check (02:30 plus up to 2 hours, spread out), or straight away with **Check now**.
+- **Releases:** on Marc's PC, `python tools/release.py 1.37` writes `version.json` and `MANIFEST.sha256`, shows what changed, signs the manifest (18.2), tags `v1.37` and pushes. Nothing reaches an app yet. GitHub's **Prepare a release** workflow can do the first part; then `git pull` and `python tools/release.py sign 1.37`.
+- **Two apps go first:** `python tools/release.py next 1.37` points the `next` tag at it. Docket and Headroom have `channel = "next"`, so they take it that night, or straight away with **Check now**. To try it on any other app, pin that app (`channel = "v1.37"`).
+- **Going live:** `python tools/release.py promote 1.37` checks those two over the LAN: `/healthz`, that a wrong password is refused rather than crashing (one try on each), and that the design files they serve are v1.37's. If they are, it points the `stable` tag at it. An app busy at the time takes new Python on its next restart, so give them a night when a release changes `du_*.py`. GitHub caches tag downloads for a minute or so, so a Check now straight after promoting can still say "Up to date"; try again a minute later. Every app on `stable` picks it up in its nightly check (02:30 plus up to 2 hours, spread out), or straight away with **Check now**.
 
 On each app's host, `du_sync.py` (installed in `/opt/design-uniformity`, run as root by systemd):
-1. downloads the release's tarball from GitHub and checks every file against its manifest;
+1. downloads the release's tarball from GitHub, checks the manifest's signature (18.2) and every file against the manifest, and refuses a version older than one the app has already had, unless it's a roll back or a version pinned by hand;
 2. stops if the app's repo has uncommitted changes, or is behind its branch on GitHub (deploy those commits first: its own deploy doesn't pull, and committing on top would leave it diverged), and says so on the card;
 3. backs up the app's current copies, then copies the new files to where the app's config says;
 4. **commits and pushes them to the app's own repo**, so the app's `git pull` and builds never fight the change, and its published image gets it in its next release;
-5. runs the app's deploy command (its own update script or a restart) and waits for its health URL;
+5. runs the app's deploy command (its own update script or a restart) and waits for its health URL. If only documents changed (`*.md` and `tools/check_*`), it skips this and leaves the app running;
 6. if the app doesn't come back healthy, puts the old copies back, commits that, and deploys again.
 
 Each app has `/etc/design-uniformity/<app>.toml` on its host:
@@ -666,7 +669,7 @@ Each app has `/etc/design-uniformity/<app>.toml` on its host:
 app = "The Back Room"
 repo = "/opt/hmm-browser"              # the app's git working copy
 state_dir = "/var/lib/hmm-browser/design"  # status.json, prefs.json and the Check now flags
-channel = "stable"                     # or a tag like "v1.1" to pin
+channel = "stable"                     # "next" for the apps that go first, or a tag like "v1.1" to pin
 deploy = "scripts/update.sh --if-idle" # optional; the app's own deploy (APP-STANDARD.md 6)
 health = "http://127.0.0.1:8765/healthz" # anything below 500 counts as up
 # state_owner = "claude"               # the user the app runs as, by name (Docker: whoever has the container's uid)
@@ -680,9 +683,32 @@ health = "http://127.0.0.1:8765/healthz" # anything below 500 counts as up
 
 `APP-STANDARD.md` 7 has a standard app's whole config.
 
-`du_sync.py install <config>` writes the units: `du-sync-<app>.timer` (nightly) and `du-sync-<app>.path` (runs as soon as the card leaves a flag). `du_sync.py status <config>` prints where it stands. Design files in an app are never edited there: change them here, release, promote.
+`du_sync.py install <config>` writes the units: `du-sync-<app>.timer` (nightly) and `du-sync-<app>.path` (runs as soon as the card leaves a flag). `du_sync.py status <config>` prints where it stands. The updater's own record of the versions, its lock and its backup are in `/var/lib/design-uniformity/<app>/`, which only root can read: the app's user can write to `state_dir`, so nothing there is trusted. Design files in an app are never edited there: change them here, release, promote.
 
 **claude-ops** controls the Proxmox host, so it never takes the JavaScript automatically: its copy is updated by hand.
+
+### 18.2 Signed releases
+
+The updater runs as root on every app's host, so whoever can publish a release can run code there. A signature means getting into the GitHub account isn't enough.
+
+- **The private key** is only on Marc's PC, with a passphrase. Make it once: `ssh-keygen -t ed25519 -f ~/.ssh/design-uniformity -C design-uniformity`. Keep a copy, and its passphrase, in Vaultwarden.
+- **The public key** is on each app's host in `/etc/design-uniformity/allowed_signers`, owned by root. `python tools/release.py signers` prints the line. It's put there by hand and no release can change it.
+- **What gets refused:** with the key there, a release whose signature is wrong is always refused. An unsigned one is refused only when `/etc/design-uniformity/require_signature` exists too. Without the key, signatures aren't checked.
+
+Setting a host up:
+1. Put the line in `allowed_signers`: `sudo install -m 644 -o root -g root allowed_signers /etc/design-uniformity/`.
+2. Wait until the version Roll back would use is signed as well, so two signed releases have been in.
+3. `sudo python3 /opt/design-uniformity/du_sync.py verify /etc/design-uniformity/<app>.toml` checks both and says **Ready**.
+4. `sudo touch /etc/design-uniformity/require_signature`.
+
+**If the key is lost or stolen:** make a new one, then replace the line in `allowed_signers` by hand on every host, all in one go when it's stolen. Never send a new key out in a release. Versions signed with the old key are then refused, so Roll back stops working until two releases have been signed with the new one; to roll back before that, remove `allowed_signers` and `require_signature` on that host, roll back, and put them back.
+
+### 18.3 Checks
+
+`.github/workflows/checks.yml` runs every `tools/check_*.py` that checks this repo, on every push.
+
+- **`check_css.py`:** 4.5:1 contrast for text, badges and buttons on every background, both themes and every accent; and the same tokens and classes in `uniform.css` and `tailwind-components.css`. What fails today is listed in `css_known.json`, which may only get shorter. After fixing one, run it with `--write` and read the diff.
+- **`du_lint.py <app's checkout>`:** colour names that don't exist, stray hex colours, shared parts copied or changed in the app. `--start` also installs the app from scratch in a temp folder and starts it with no data, then checks its response headers and that pages fit a 375px phone; `--url` checks a running one. Mark a colour that's meant to be there with a `du-ok` comment saying why. Keep its results out of this repo: it's public.
 
 | Date | Change | Apps up to date |
 |---|---|---|
@@ -723,3 +749,4 @@ health = "http://127.0.0.1:8765/healthz" # anything below 500 counts as up
 | 2026-12-14 | No zoom on focus (16), from Box Office: iOS zooms into any text field under 16px when it's tapped, and ours were 14px. `uniform.css` and `tailwind-components.css` make every input, select and textarea 16px on `pointer: coarse`, with `!important` so no app style can undo it. Never `maximum-scale` or `user-scalable=no`, which block pinch zoom. Control Room, Exit Lane and Beat Mapper had design files copied by hand (about v1.22) and no updater: each now has `/etc/design-uniformity/<app>.toml` and the nightly sync. | Every app with the updater (20), Control Room, Exit Lane and Beat Mapper included; claude-ops by hand |
 | 2026-12-15 | `APP-STANDARD.md` 4, the client's address for every lockout, from the sweep that found seven apps missed on 8 Dec (`COMPLIANCE.md` v1.32 and v1.26): the test also sends made-up `X-Forwarded-For`; the app's own `<APP>_TUNNEL_PEER` goes to `init_api(..., tunnel_peer=)` so one setting moves every lockout; checks that only refuse a request carrying the header stay as they are; an ASGI server compares the real socket peer, with `ProxyHeadersMiddleware` inside the lockout and uvicorn's `proxy_headers` off. Wording only: no design file changes. | FileBox, Load In (the rest: `COMPLIANCE.md` v1.35) |
 | 2026-12-27 | The `headphones` and `mic` glyphs (9.3, 9.4), from Pitwall's Windows app. `headset` is a VR headset, so it isn't for sound. | – |
+| 2026-12-27 | Safer releases. They're signed on Marc's PC and the updater checks the signature (18.2). Docket and Headroom take each one first, on the `next` tag, and `release.py promote` checks them before moving `stable` (18.1). A release that only changes documents no longer restarts an app. The updater refuses to go back a version by accident, and keeps its own record in a folder only root can read. Every push runs the checks, with new ones for contrast and for the two CSS files, and `du_lint.py` checks an app (18.3). The Tailwind entry's About icon used `--r-sm`, which it doesn't define, so its corners were square; now 8px, as in `uniform.css`. | – |

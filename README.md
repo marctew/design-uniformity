@@ -34,12 +34,16 @@ Start the app's `input.css` with `css/tailwind-components.css`.
 
 ## Keeping apps up to date
 
-This folder is the repo `github.com/marctew/design-uniformity`. Apps follow its `stable` tag:
+This folder is the repo `github.com/marctew/design-uniformity`. Apps follow its `stable` tag, except
+Docket and Headroom, which follow `next` and so go first. On Marc's PC, which has the signing key:
 
 ```
-python tools/release.py 1.1           # tag v1.1 (no app changes yet)
-python tools/release.py promote 1.1   # point stable at it: apps update tonight, or on Check now
+python tools/release.py 1.37           # prepare, sign and tag v1.37 (no app changes yet)
+python tools/release.py next 1.37      # Docket and Headroom take it tonight, or on Check now
+python tools/release.py promote 1.37   # checks those two, then everything else takes it
 ```
+
+Every push runs the checks in `tools/check_*.py` (`.github/workflows/checks.yml`).
 
 On an app's host: write `/etc/design-uniformity/<app>.toml` (example in `DESIGN-SPEC.md` 18.1), then
 `sudo python3 tools/du_sync.py install /etc/design-uniformity/<app>.toml`. In a Flask app:
@@ -75,5 +79,8 @@ tools/                         du_sync.py (updater), du_flask.py (Settings card 
                                pocketid_app.py (an app's client and group in Pocket ID, run on 707), pocketid_inbox.py (receives its
                                secret on the app's LXC), check_pocketid_app.py,
                                check_api.py (checks an app against API-STANDARD), check_du_api.py (checks du_api.py
-                               itself), release.py, check_du_sync.py
+                               itself), check_css.py (contrast, and the two CSS files against each other; css_known.json
+                               is what fails today), release.py and try_first.json (the apps that go first),
+                               du_lint.py (checks an app's code and pages against all this),
+                               check_du_sync.py, check_release.py, check_du_lint.py, check_du_auth.py
 ```

@@ -147,7 +147,7 @@
 .about-grid { display: grid; gap: 24px; }
 @media (min-width: 1024px) { .about-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .about-id { display: flex; align-items: center; gap: 12px; }
-.about-id img { width: 40px; height: 40px; border-radius: var(--r-sm); }
+.about-id img { width: 40px; height: 40px; border-radius: 8px; }
 .about-name { font-size: 18px; line-height: 28px; font-weight: 600; }
 .kv-list { margin: 20px 0 0; font-size: 14px; line-height: 20px; }
 .card-pad > .h2 + .kv-list { margin-top: 16px; }

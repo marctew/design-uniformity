@@ -1,0 +1,38 @@
+# Prepare a Design Uniformity release from GitHub: version.json and the manifest, committed to main. It can't sign
+# or tag, because the signing key is only on Marc's PC, so no app sees anything yet. Then, on the PC:
+#   git pull
+#   python tools/release.py sign 1.37
+#   python tools/release.py next 1.37       (DESIGN-SPEC 18.1)
+name: Prepare a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 1.37"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prepare
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python tools/release.py prepare "$VERSION"
+          git push origin HEAD:main
