@@ -44,6 +44,7 @@ The accent colour says which category an app belongs to (section 3.3). The app i
 | `brand/` | Each app's icon (Binge Stats, The Back Room, Encore, PodBridge, claude-ops, Muddy Paws, Docket), the app-icon template and a teal example (Vital Signs uses it) | Making an app icon |
 | `tools/du_sync.py` | The updater: runs on each app's host and keeps its copy of these files on the current release (section 18) | Installing an app's updates |
 | `tools/du_flask.py` + `templates/partials/design_card.html` + `js/design-card.js` | The Settings card for the updater (7.14) | Every Flask app |
+| `tools/du_web.py` | Sign-in safety: the client's address, lockout, CSRF, safe `next=`, security headers (`APP-STANDARD.md` 4) | Every Flask app with a login |
 | `tools/du_auth.py` + `templates/partials/sso_button.html` + `sso_card.html` | Sign in with Pocket ID: the login button and the Settings card (`APP-STANDARD.md` 14) | Apps that take single sign-on |
 | `tools/release.py` + `tools/try_first.json` | Signs a release, sends it to the apps that go first, then to the rest (18.1) | Publishing a change, on Marc's PC |
 | `tools/du_lint.py` | Checks an app against this spec: colours, copied parts, headers, phone width, a clean install (18.3) | After changing an app |
@@ -710,6 +711,8 @@ health = "http://127.0.0.1:8765/healthz" # anything below 500 counts as up
 
 `APP-STANDARD.md` 7 has a standard app's whole config.
 
+**A new shared file** isn't picked up until an app's config names it. In this order: publish the release that has it, add its `[files]` line on the app's host, then use it in the app. A line for a file the current release hasn't got stops that app's updates.
+
 `du_sync.py install <config>` writes the units: `du-sync-<app>.timer` (nightly) and `du-sync-<app>.path` (runs as soon as the card leaves a flag). `du_sync.py status <config>` prints where it stands. The updater's own record of the versions, its lock and its backup are in `/var/lib/design-uniformity/<app>/`, which only root can read: the app's user can write to `state_dir`, so nothing there is trusted. Design files in an app are never edited there: change them here, release, promote.
 
 **claude-ops** controls the Proxmox host, so it never takes the JavaScript automatically: its copy is updated by hand.
@@ -778,3 +781,4 @@ Setting a host up:
 | 2026-12-27 | The `headphones` and `mic` glyphs (9.3, 9.4), from Pitwall's Windows app. `headset` is a VR headset, so it isn't for sound. | – |
 | 2026-12-27 | Safer releases. They're signed on Marc's PC and the updater checks the signature (18.2). Docket and Headroom take each one first, on the `next` tag, and `release.py promote` checks them before moving `stable` (18.1). A release that only changes documents no longer restarts an app. The updater refuses to go back a version by accident, and keeps its own record in a folder only root can read. Every push runs the checks, with new ones for contrast and for the two CSS files, and `du_lint.py` checks an app (18.3). The Tailwind entry's About icon used `--r-sm`, which it doesn't define, so its corners were square; now 8px, as in `uniform.css`. | – |
 | 2026-12-27 | **DU 2.0.** Hints and status text you can read: `--faint` changes in both themes, and `--success`, `--info`, `--warning` and `--danger` in light, so all of them reach 4.5:1 everywhere they're used (3.1). New parts for lists, filters, timelines, settings, sign-in and what needs you (7.18), all prefixed `du-` so no app changes until it takes them. What needs you comes before the tiles (6). Undo in place of asking first, where the server can really put it back (7.10), in `js/toast.js` and `partials/toast.html`. Rows rather than a table for things you open (7.6). A stat tile's small line wraps, and its glyph hides on phones (7.5). `needs`, `chips` and `kv` macros. | – |
+| 2026-12-27 | `du_web.py`: one copy of the sign-in safety code that each app had its own version of (`APP-STANDARD.md` 4 and 9). Client address, lockout, CSRF, safe `next=`, the home-network check and security headers. Apps move over one at a time, Headroom first. How to add a new shared file (18.1). | – |

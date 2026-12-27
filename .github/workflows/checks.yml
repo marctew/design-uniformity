@@ -32,6 +32,8 @@ jobs:
             browser: true
           - name: Sign-in
             run: python tools/check_du_auth.py
+          - name: Sign-in safety
+            run: python tools/check_du_web.py
           - name: API
             run: python tools/check_du_api.py
           - name: Pocket ID apps

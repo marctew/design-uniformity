@@ -76,6 +76,7 @@ js/icons.js, toast.js, chart-palette.js, design-card.js, confirm.js (inline conf
                                scroll-fade.js (fades a sideways row's edge, 7.17)
 brand/                         each app's icon, the app-icon template, teal example
 tools/                         du_sync.py (updater), du_flask.py (Settings card API, versioned static links), du_api.py (the outside API), du_auth.py (sign in with Pocket ID),
+                               du_web.py (lockout, CSRF, safe next= and security headers; check_du_web.py checks it),
                                pocketid_app.py (an app's client and group in Pocket ID, run on 707), pocketid_inbox.py (receives its
                                secret on the app's LXC), check_pocketid_app.py,
                                check_api.py (checks an app against API-STANDARD), check_du_api.py (checks du_api.py
