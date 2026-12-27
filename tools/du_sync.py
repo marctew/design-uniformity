@@ -143,6 +143,7 @@ class State:
         except (FileNotFoundError, ValueError):   # the first run with a record: start from what status.json says
             self.record = {k: self.data[k] for k in ("installed", "previous") if is_tag(self.data.get(k))}
             self.record["highest"] = self.record.get("installed")
+            self.save_record()
         for k in ("installed", "previous"):
             self.data.pop(k, None)
             if self.record.get(k):

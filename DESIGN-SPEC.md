@@ -691,7 +691,7 @@ health = "http://127.0.0.1:8765/healthz" # anything below 500 counts as up
 
 The updater runs as root on every app's host, so whoever can publish a release can run code there. A signature means getting into the GitHub account isn't enough.
 
-- **The private key** is only on Marc's PC, with a passphrase. Make it once: `ssh-keygen -t ed25519 -f ~/.ssh/design-uniformity -C design-uniformity`. Keep a copy, and its passphrase, in Vaultwarden.
+- **The private key** is only on Marc's PC, with a passphrase. Make it once, in PowerShell: `ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\design-uniformity" -C design-uniformity` (`~` doesn't work there). Keep a copy, and its passphrase, in Vaultwarden.
 - **The public key** is on each app's host in `/etc/design-uniformity/allowed_signers`, owned by root. `python tools/release.py signers` prints the line. It's put there by hand and no release can change it.
 - **What gets refused:** with the key there, a release whose signature is wrong is always refused. An unsigned one is refused only when `/etc/design-uniformity/require_signature` exists too. Without the key, signatures aren't checked.
 

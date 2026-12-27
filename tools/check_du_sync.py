@@ -393,6 +393,15 @@ health = "http://127.0.0.1:{srv.server_port}/"
     check("the next run deploys", go() == 0 and deployed.exists() and status().get("installed") == "v1.13", status())
     check("and it's finished", not record().get("unfinished"), record())
 
+    print("The first run with a record writes it, even with nothing to install")
+    (tmp / "record/testapp/record.json").unlink()
+    go()
+    check("up to date, and the record is there", status()["result"] == "ok" and (tmp / "record/testapp/record.json").exists()
+          and record().get("installed") == record().get("highest") == "v1.13", status())
+    (state_dir / "status.json").write_text(json.dumps({**status(), "installed": "v1.0"}))
+    go()
+    check("so status.json can't be passed off as it", record()["installed"] == "v1.13" and status()["installed"] == "v1.13")
+
     print("A link left in the app's folder isn't followed")
     target = tmp / "roots-own"
     target.write_text("untouched")

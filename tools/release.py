@@ -12,7 +12,7 @@
   python tools/release.py signers        the allowed_signers line to put on each app's host
 
 Signing uses an SSH key that is only on this PC: ~/.ssh/design-uniformity, or DU_SIGN_KEY. Make it once with
-  ssh-keygen -t ed25519 -f ~/.ssh/design-uniformity -C design-uniformity
+  ssh-keygen -t ed25519 -f "$env:USERPROFILE\\.ssh\\design-uniformity" -C design-uniformity      (PowerShell)
 and give it a passphrase. If it's lost or stolen: DESIGN-SPEC 18.2.
 """
 import hashlib
