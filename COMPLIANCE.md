@@ -2,13 +2,13 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
-## Tollgate (475) added (2026-12-28, on v2.1)
+## Tollgate (475) added (2026-12-28, on v2.5)
 
-New app, on the LAN only so far.
+New app, on the LAN and through the tunnel. Checked by hand and by its tests, and through Cloudflare from its own LXC.
 
 | App | Date | Release | Fixed | Left |
 |---|---|---|---|---|
-| Tollgate (475) | 2026-12-28 | v2.1's files, copied (9331bc0 on `claude/steps-1-3`) | New app. `du_lint` 0 problems; `check_api.py` all good on a local demo. `API_PUBLIC=0` also checks where a request came from. | The webhooks card's gap (shared). Pocket ID, a real Docket push and Home Assistant not tried. v2.2 and v2.3 came out during the build, so it's two releases behind. |
+| Tollgate (475) | 2026-12-28 | v2.5, by the updater (`state_owner = "tollgate"`, signed releases only) | New app. `du_lint` 0 problems; `check_api.py` all good on a local demo. Caching as section 12: through the tunnel static is `no-cache`, pages are `no-store` and `DYNAMIC`, never `HIT`. `ProxyFix` with `x_for=0`; made-up `X-Forwarded-For` and `CF_Connecting_IP` don't get round the lockout. `API_PUBLIC=0`, so `/api/v1/` is 403 through the tunnel, and it also checks where a request came from. Pocket ID linked and used from a phone. A real Docket push. In both shared Cache Rules; Browser Integrity Check off for `/v1/` only; its own rule sends plain http to https, as Always Use HTTPS is off for the zone. | The webhooks card's gap (shared). Home Assistant not tried. |
 
 ## Pitwall (472) built to the standard (2026-12-24, on v1.35)
 
