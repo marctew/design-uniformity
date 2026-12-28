@@ -2,13 +2,14 @@
 //
 //   node tools/check_parts.mjs [folder for screenshots]
 //
-// Needs playwright. Phone widths, both themes and both CSS files' shared block, the sign-in page, and Undo with a
-// mouse, a keyboard and a failing server.
+// Needs playwright, and a python3 with Jinja2 (PYTHON says which). Phone widths, both themes and both CSS files' shared block, the sign-in page, Undo with a
+// mouse, a keyboard and a failing server, and the token and webhook cards under a strict Content-Security-Policy.
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -16,13 +17,39 @@ const shots = process.argv[2];
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml" };
 const css = '<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/css/uniform.css">';
 const LONG = "£1,204,118.42";
+const PATH = "/var/lib/myapp/" + "averylongfoldername".repeat(8);
+// The real partials, rendered as an app would.
+const cards = JSON.parse(execFileSync(process.env.PYTHON || "python3", ["-c", `
+import json, sys
+from jinja2 import Environment, FileSystemLoader
+env = Environment(loader=FileSystemLoader(sys.argv[1]), autoescape=True)
+env.globals.update(csrf_token=lambda: "x")
+P = sys.argv[2]
+urls = {"create": "/settings/tokens", "revoke": "/settings/tokens/{id}/revoke"}
+wh = {"create": "/settings/hooks", "secret": "/s/{id}", "delete": "/d/{id}"}
+acts = [{"name": "add_task", "title": "Add a task"}, {"name": "notify", "title": "Send a push"}]
+toks = [{"id": 1, "name": "Kitchen", "scope": "read"}, {"id": 2, "name": "Junk Drawer", "scope": "write", "actions": "add_task,notify"}, {"id": 3, "name": "HA", "scope": "write"}]
+t = lambda **kw: env.get_template("api_tokens_card.html").render(api_urls=urls, api_tokens=toks, api_displays=[], api_actions=[], **kw)
+print(json.dumps({
+  "plain": t(api_token_new=None), "some": t(api_token_new=None, api_tokens_actions=acts), "made": t(api_token_new={"token": "tok_123", "name": "Kitchen"}),
+  "hook": env.get_template("webhooks_card.html").render(webhooks=[], webhook_new={"secret": "sec_456", "name": "HA"}, webhook_event_types=[], webhook_urls=wh),
+  "about": env.get_template("about.html").render(about={"tagline": "Files in " + P, "name": ("My", "App"), "icon": "", "facts": [("Destination", P)], "data": [("Database", P)], "data_note": "Everything lives in " + P, "built_with": ["Flask"]}),
+}))`, path.join(ROOT, "templates/partials"), PATH], { encoding: "utf8" }));
+const settings = (body) => css + `<script src="/js/confirm.js" defer></script><body><main class="main"><div class="du-settings">${body}</div></main></body>`;
+let made = 0;
 const pages = {
+  "/settings": settings(cards.plain),
+  "/settings/some": settings(cards.some),
+  "/settings/hook": settings(cards.hook),
+  "/t/long": css + `<main class="main">${cards.about}<div class="banner banner-warning"><svg class="icon"></svg><div>Couldn't read ${PATH}</div></div><form class="card card-pad stack"><input type="hidden"><p id="first" class="hint">${PATH}</p><p id="second">Two</p></form><div class="du-row"><div class="du-row-main"><a class="du-row-title" href="#">${PATH}</a></div></div></main>`,
   "/t/tiles": css + `<main class="main"><div class="grid-tiles">${["Left to spend", "Bills", "In", "Out"].map((n) => `<div class="card stat"><div class="stat-top"><div style="min-width:0"><div class="eyebrow">${n}</div><div class="stat-value">${LONG}</div><div class="stat-sub">Goes £42 overdrawn on 28 January, the day before payday</div></div><div class="stat-icon tone-accent"><svg class="h-5 w-5"></svg></div></div></div>`).join("")}</div></main>`,
   "/t/signin": css + '<body class="du-signin"><main class="card card-pad stack"><div class="du-signin-brand">My App</div><form class="stack"><div class="field"><label class="label" for="p">Password</label><input id="p" type="password" class="input"></div><button class="btn btn-primary">Sign in</button></form></main></body>',
   "/t/toast": css + '<body><button id="before">x</button><div id="toasts" class="toasts"></div><script type="module">import { toast } from "/js/toast.js"; window.toast = toast;</script></body>',
 };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x").pathname;
+  if (url.startsWith("/settings")) res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'");
+  if (url === "/settings/tokens" && req.method === "POST") { made++; return res.setHeader("Content-Type", "text/html; charset=utf-8").end(settings(cards.made)); }
   if (pages[url]) return res.setHeader("Content-Type", "text/html; charset=utf-8").end(pages[url]);
   const file = path.join(ROOT, path.normalize(url));
   try { res.setHeader("Content-Type", TYPES[path.extname(file)] || "application/octet-stream").end(await readFile(file)); }
@@ -33,7 +60,9 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 let passed = 0, failed = 0;
 const check = (name, ok, detail = "") => { ok ? passed++ : failed++; console.log(`  ${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + JSON.stringify(detail)}`); };
-const browser = await chromium.launch(process.getuid?.() === 0 ? { args: ["--no-sandbox"] } : {});
+// du.test is this server by a plain http name, as an app is at home: browsers don't offer it navigator.clipboard.
+const args = ["--host-resolver-rules=MAP du.test 127.0.0.1"];
+const browser = await chromium.launch({ args: process.getuid?.() === 0 ? [...args, "--no-sandbox"] : args });
 const open = async (url, width, { wideFont, ...extra } = {}) => {
   const p = await browser.newPage({ viewport: { width, height: 780 }, reducedMotion: "reduce", ...extra });
   p.on("pageerror", (e) => check(`no script errors on ${url}`, false, e.message));
@@ -128,6 +157,65 @@ console.log("Toasts");
   await p.clock.runFor(400);
   const said = await n();
   check("a failed Undo says so", said.length === 1 && said[0] === "Undo didn't work. It's gone from Trash.", said);
+  await p.close();
+}
+
+console.log("Token and webhook cards, under a strict Content-Security-Policy");
+for (const [where, host] of [["https or localhost", base], ["plain http at home", base.replace("127.0.0.1", "du.test")]]) {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 780 } });
+  if (host === base) await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: host });
+  const p = await ctx.newPage(), blocked = [];
+  p.on("console", (m) => { if (/Content.Security.Policy/i.test(m.text())) blocked.push(m.text().slice(0, 120)); });
+  await p.goto(host + "/settings");
+  const copied = async () => {          // paste it somewhere: the only way to read the clipboard on plain http
+    await p.evaluate(() => { const t = document.createElement("textarea"); t.id = "paste"; document.body.append(t); t.focus(); });
+    await p.keyboard.press("Control+V");
+    return p.$eval("#paste", (t) => { const v = t.value; t.remove(); return v; });
+  };
+  await p.fill("#du-token-name", "Kitchen");
+  await p.click("text=Create");
+  await p.waitForSelector("[data-copy]");
+  await p.click("[data-copy]");
+  check(`${where}: Copy says so`, await p.waitForFunction(() => document.querySelector("[data-copy]").textContent === "Copied", null, { timeout: 1500 }).then(() => true, () => false));
+  check(`${where}: and the token is on the clipboard`, (await copied()) === "tok_123");
+  const n = made;
+  await p.reload();
+  check(`${where}: a reload doesn't make a second token`, made === n && new URL(p.url()).pathname === "/settings" && !(await p.content()).includes("tok_123"), [made - n, p.url()]);
+  await p.goto(host + "/settings/hook");
+  await p.click("[data-copy]");
+  await p.waitForTimeout(100);
+  check(`${where}: the webhook secret copies too`, (await copied()) === "sec_456");
+  await p.focus("input[readonly]");
+  check(`${where}: tapping into it selects it all`, await p.$eval("input[readonly]", (i) => i.selectionStart === 0 && i.selectionEnd === i.value.length));
+  check(`${where}: nothing was blocked`, blocked.length === 0, blocked);
+  await ctx.close();
+}
+for (const w of [320, 1280]) {
+  const p = await open("/settings", w, { isMobile: w < 1000 });
+  check(`${w}px: an app that doesn't offer it has no "some actions"`, !(await p.content()).includes('value="actions"'));
+  await p.goto(base + "/settings/some");
+  const seen = () => p.isVisible("[name=actions]");
+  check(`${w}px: the actions are hidden to begin with`, !(await seen()));
+  await p.selectOption("#du-token-scope", "actions");
+  check(`${w}px: and there once it's picked`, await seen());
+  const r = await wide(p);
+  check(`${w}px: nothing off the side`, r.page <= r.screen + 1 && !r.first, r);
+  check(`${w}px: the list says what a token can do`, (await p.textContent("[data-api-tokens]")).includes("only add_task, notify"));
+  if (shots) await p.screenshot({ path: `${shots}/tokens-${w}.png`, fullPage: true });
+  await p.close();
+}
+
+console.log("Long text");
+for (const w of [320, 375, 1280]) {
+  const p = await open("/t/long", w, { isMobile: w < 1000 });
+  const r = await p.evaluate((w) => {
+    const cut = [...document.querySelectorAll(".kv-list dd, .hint, .banner > div, .page-header p")].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > w);
+    return { page: document.documentElement.scrollWidth, cut: cut.map((e) => e.className || e.tagName) };
+  }, w);
+  check(`${w}px: a long path wraps in About, hints and banners`, r.page <= w && !r.cut.length, r);
+  check(`${w}px: a row's title is cut with …, even as a link`, await p.$eval("a.du-row-title", (e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).display === "block"));
+  check(`${w}px: a hidden field doesn't push the first line down`, await p.evaluate(() => getComputedStyle(document.getElementById("second")).marginTop === "12px" && getComputedStyle(document.getElementById("first")).marginTop !== "12px"));
+  if (shots) await p.screenshot({ path: `${shots}/long-${w}.png`, fullPage: true });
   await p.close();
 }
 await browser.close();

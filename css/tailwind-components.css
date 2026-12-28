@@ -50,6 +50,7 @@
   /* The same layout and text helpers as uniform.css, so shared partials (design_card.html) work in both. */
   .card-pad { @apply p-4 sm:p-5; }
   .stack > * + * { @apply mt-3; }
+  .stack > :where(input[type="hidden"]:first-child) + * { @apply mt-0; }   /* a form's CSRF field */
   .row { @apply flex flex-wrap items-center gap-2; }
   .row-between { @apply flex flex-wrap items-center justify-between gap-2; }
   .check { @apply flex items-start gap-2 text-sm; }
@@ -57,9 +58,10 @@
   .h2 { @apply text-base font-semibold; }
   .small { @apply text-xs; }
   .muted { @apply text-muted; }
-  .hint { @apply text-xs text-faint; }
+  .hint { @apply text-xs text-faint; overflow-wrap: anywhere; }
   .tabular { @apply tabular-nums; }
   .banner { @apply flex items-start gap-3 rounded-2xl px-4 py-3 text-sm; }
+  .banner > div { min-width: 0; overflow-wrap: anywhere; }
   .banner-warning { @apply border border-warning/30 bg-warning/10; }
   .banner-danger { @apply border border-danger/30 bg-danger/10; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition
@@ -158,7 +160,7 @@ a.du-row:hover { background: rgb(var(--surface-2) / 0.4); }
 .du-row-lead.tone-warning { background: rgb(var(--warning) / 0.15); color: rgb(var(--warning)); }
 .du-row-lead.tone-danger { background: rgb(var(--danger) / 0.15); color: rgb(var(--danger)); }
 .du-row-main { flex: 1; min-width: 0; }
-.du-row-title { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.du-row-title { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .du-row-sub { margin-top: 2px; font-size: 12px; line-height: 16px; color: rgb(var(--muted)); overflow-wrap: anywhere; }
 .du-row-end { display: flex; flex: none; align-items: center; gap: 8px; max-width: 50%; text-align: right; }
 .du-card-head {
@@ -200,6 +202,13 @@ a.du-row:hover { background: rgb(var(--surface-2) / 0.4); }
 .du-kv { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: 4px 16px; margin: 0; }
 .du-kv dt { color: rgb(var(--muted)); }
 .du-kv dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The tokens card's "Some actions only": the ticks show once it's picked, with no script. A browser too old for :has
+   always shows them. */
+.du-token-actions { flex: 1 0 100%; box-sizing: border-box; min-width: 0; margin: 0; padding: 12px 16px; border: 1px solid rgb(var(--border)); border-radius: 12px; }
+.du-token-actions .check { display: flex; align-items: center; min-height: 32px; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .du-token-actions .check { min-height: 44px; } }
+@supports selector(:has(*)) { form:not(:has(option[value="actions"]:checked)) > .du-token-actions { display: none; } }
 
 /* Settings: one readable column of cards */
 .du-settings { display: grid; gap: 16px; max-width: 720px; grid-template-columns: minmax(0, 1fr); }
@@ -268,7 +277,7 @@ a.du-row:hover { background: rgb(var(--surface-2) / 0.4); }
 .kv-list > div { display: flex; justify-content: space-between; gap: 16px; }
 .kv-list > div + div { margin-top: 8px; }
 .kv-list dt { color: rgb(var(--muted)); }
-.kv-list dd { margin: 0; text-align: right; }
+.kv-list dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; }
 .about-list { margin: 16px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; color: rgb(var(--muted)); }
 .about-list li + li { margin-top: 6px; }
 .about-list a { text-decoration: underline; }

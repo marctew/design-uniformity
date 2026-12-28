@@ -70,7 +70,7 @@ templates/macros/ui.html       Jinja components
 templates/partials/            theme head, theme switch, toast, design card, sidebar toggle and footer, About page,
                                API tokens and Webhooks cards for Settings
 templates/display/base.html    the display page shell (API-STANDARD 9)
-js/icons.js, toast.js, chart-palette.js, design-card.js, confirm.js (inline confirm for plain forms),
+js/icons.js, toast.js, chart-palette.js, design-card.js, confirm.js (inline confirm for plain forms, and Copy buttons),
                                sidebar.js (the sidebar's Collapse button, 6.1),
                                fit-screen.js (full-height pages on phones, PWA-ICONS 3.1),
                                scroll-fade.js (fades a sideways row's edge, 7.17)
