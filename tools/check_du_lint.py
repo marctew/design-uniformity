@@ -5,6 +5,7 @@
 """
 import json
 import shutil
+import re
 import subprocess
 import sys
 import tempfile
@@ -130,6 +131,14 @@ def hourly():
         r = lint(tmp, "twice-" + name.replace(" ", "-").replace("'", ""), {**js, "app/templates/login.html": page + tag % (src if n or "comment" in name else "other.js"),
                                                                       "app/static/other.js": change})["problems"]
         check(name + (": runs twice" if n else ": fine"), len(r) == n and all(x["check"] == "runs twice" and x["file"] == "app/static/other.js" for x in r), r)
+    versioned, module = tag % "app.js", ' type="module"'
+    for name, tags, n in (("loaded by its plain address", versioned.replace("app.js'", "app.js', v=none"), 0),
+                          ("a plain address written out", '<script type="module" src="/static/app.js"></script>\n', 0),
+                          ("a plain address with ?v= written out", '<script type="module" src="/static/app.js?v=2"></script>\n', 1),
+                          ("one page of two loading it with ?v=", versioned + versioned.replace("app.js'", "app.js', v=none"), 1),
+                          ("the plain address, but not as a module", versioned.replace("app.js'", "app.js', v=none").replace(module, ""), 1)):
+        r = lint(tmp, "plain-" + re.sub(r"\W+", "-", name), {**js, "app/templates/login.html": page + tags, "app/static/other.js": 'import { x } from "./app.js";\n'})["problems"]
+        check(name + (": runs twice" if n else ": fine"), len(r) == n and all(x["check"] == "runs twice" and "v=none" in x["message"] for x in r), r)
 
     for name, body, n in (("its own ntfy code", 'import requests\n# ntfy\nrequests.post("x", json={"topic": "a"})\n', 1),
                           ("using du_notify", "from .du_notify import send\nsend('ntfy', 'a', 'b', 'c')\n", 0),

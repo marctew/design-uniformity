@@ -3,6 +3,8 @@
 
   python3 tools/check_du_web.py       needs flask
 """
+import base64
+import hashlib
 import subprocess
 import sys
 import tempfile
@@ -61,6 +63,12 @@ def make(prefix="TEST", extra=None, **lock):
         r = flask.Response("file")
         r.headers["Content-Security-Policy"], r.headers["Referrer-Policy"] = "sandbox", "no-referrer"
         return r
+
+    def shown():
+        return flask.Response('<script>1</script><script src="/x.js"></script>', mimetype="text/html")
+    shown._du_display = True                      # what du_api's @display leaves on a page
+    app.add_url_rule("/display/now", "display.now", shown)
+    app.add_url_rule("/display/other", "other", lambda: "not a display page")
 
     @app.get("/framed")
     def framed():
@@ -222,6 +230,46 @@ check("and X-Frame-Options goes with it", "X-Frame-Options" not in csp.headers)
 h = app.test_client().get("/own").headers
 check("a page's own headers are left alone", (h["Content-Security-Policy"], h["Referrer-Policy"], h["X-Frame-Options"]) == ("sandbox", "no-referrer", "DENY"))
 check("one that may be framed isn't refused", "X-Frame-Options" not in app.test_client().get("/framed").headers)
+
+print("Display pages")
+c = make(extra={"img-src": "https://tile.example"}).test_client()
+h = c.get("/display/now").headers
+one = "'sha256-" + base64.b64encode(hashlib.sha256(b"1").digest()).decode() + "'"
+check("may be framed by anyone", h["Content-Security-Policy"].endswith("frame-ancestors *") and "X-Frame-Options" not in h, dict(h))
+check("their one inline script runs, by its hash", f"script-src 'self' {one};" in h["Content-Security-Policy"], h["Content-Security-Policy"])
+check("but there's nothing to send a form to", "form-action 'none';" in h["Content-Security-Policy"])
+check("and the app's own sources are kept", "img-src 'self' data: https://tile.example;" in h["Content-Security-Policy"])
+h = c.get("/display/other").headers
+check("a page that only has the address isn't one", h["X-Frame-Options"] == "DENY" and "frame-ancestors 'none'" in h["Content-Security-Policy"], dict(h))
+
+print("Without Flask")
+with tempfile.TemporaryDirectory() as d:
+    (Path(d) / "du_web.py").write_bytes((HERE / "du_web.py").read_bytes())
+    code = """
+import sys
+sys.modules["flask"] = None                       # importing it fails, as where it isn't installed
+import du_web
+out = lambda *a: du_web.outside(*a)
+assert du_web.real_addr("10.0.0.1", "1.2.3.4", "10.0.0.1") == "1.2.3.4"
+assert [out("192.168.4.5", {}, "10.0.0.1"), out("10.0.0.1", {}, "10.0.0.1"), out("8.8.8.8", {}, None), out("", {}, None)] == [False, True, True, True]
+assert out("192.168.4.5", {"cf-ray": "1"}, None) and out("192.168.4.5", {"CF-Connecting-IP": "x"}, None)
+assert du_web.same_token("abc", "abc") and not du_web.same_token("", "") and not du_web.same_token("\u00e9", "abc") and not du_web.same_token(None, None)
+assert du_web.safe_next("//evil") == "/" and du_web.too_many(61)
+h = du_web.headers({"img-src": "https://a.example", "form-action": "https://id.example"})
+assert h["X-Frame-Options"] == "DENY" and "form-action 'self' https://id.example;" in h["Content-Security-Policy"], h
+assert "X-Frame-Options" not in du_web.headers({"frame-ancestors": "https://ha.example"})
+with du_web.Lockout(delay=0).attempt("a") as a:
+    a.right = True
+try:
+    du_web.csrf_token()
+except RuntimeError as e:
+    assert "Flask" in str(e)
+else:
+    raise SystemExit("csrf_token worked without Flask")
+print("fine")
+"""
+    r = subprocess.run([sys.executable, "-c", code], cwd=d, capture_output=True, text=True)
+    check("everything that doesn't need a request works", r.stdout.strip() == "fine", r.stderr[-400:])
 
 print("In an app's folder")
 with tempfile.TemporaryDirectory() as d:

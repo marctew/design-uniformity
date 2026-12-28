@@ -22,7 +22,7 @@ const PATH = "/var/lib/myapp/" + "averylongfoldername".repeat(8);
 const cards = JSON.parse(execFileSync(process.env.PYTHON || "python3", ["-c", `
 import json, sys
 from jinja2 import Environment, FileSystemLoader
-env = Environment(loader=FileSystemLoader(sys.argv[1]), autoescape=True)
+env = Environment(loader=FileSystemLoader([sys.argv[1], sys.argv[1] + "/.."]), autoescape=True)
 env.globals.update(csrf_token=lambda: "x")
 P = sys.argv[2]
 urls = {"create": "/settings/tokens", "revoke": "/settings/tokens/{id}/revoke"}
@@ -33,6 +33,7 @@ t = lambda **kw: env.get_template("api_tokens_card.html").render(api_urls=urls, 
 print(json.dumps({
   "plain": t(api_token_new=None), "some": t(api_token_new=None, api_tokens_actions=acts), "made": t(api_token_new={"token": "tok_123", "name": "Kitchen"}),
   "hook": env.get_template("webhooks_card.html").render(webhooks=[], webhook_new={"secret": "sec_456", "name": "HA"}, webhook_event_types=[], webhook_urls=wh),
+  "theme": env.from_string('<!doctype html><html lang="en-GB"><head>{% include "theme_head.html" %}<link rel="stylesheet" href="/css/uniform.css"></head><body>{% include "theme_switch.html" %}</body></html>').render(theme_js="/js/theme.js", theme_pref="light"),
   "about": env.get_template("about.html").render(about={"tagline": "Files in " + P, "name": ("My", "App"), "icon": "", "facts": [("Destination", P)], "data": [("Database", P)], "data_note": "Everything lives in " + P, "built_with": ["Flask"]}),
 }))`, path.join(ROOT, "templates/partials"), PATH], { encoding: "utf8" }));
 const menu = (id, at) => `<details class="menu-wrap" data-du-menu id="${id}" style="${at}"><summary class="btn-icon" aria-label="More">⋮</summary><div class="menu"><button type="button" class="menu-item" id="${id}-one">Rename</button><form method="post" action="/t/gone" data-confirm="Delete it for good?"><button class="menu-item danger">Delete</button></form></div></details>`;
@@ -46,6 +47,8 @@ const pages = {
   "/t/tiles": css + `<main class="main"><div class="grid-tiles">${["Left to spend", "Bills", "In", "Out"].map((n) => `<div class="card stat"><div class="stat-top"><div style="min-width:0"><div class="eyebrow">${n}</div><div class="stat-value">${LONG}</div><div class="stat-sub">Goes £42 overdrawn on 28 January, the day before payday</div></div><div class="stat-icon tone-accent"><svg class="h-5 w-5"></svg></div></div></div>`).join("")}</div></main>`,
   "/t/signin": css + '<body class="du-signin"><main class="card card-pad stack"><div class="du-signin-brand">My App</div><form class="stack"><div class="field"><label class="label" for="p">Password</label><input id="p" type="password" class="input"></div><button class="btn btn-primary">Sign in</button></form></main></body>',
   "/settings/menus": css + `<script src="/js/confirm.js" defer></script><body><main class="main"><div class="card card-pad" style="overflow:hidden;width:200px">${menu("top", "float:right")}</div><div class="card card-pad" style="overflow:hidden;position:absolute;left:0;top:640px;width:120px">${menu("low", "display:inline-block")}</div><form method="post" action="/t/gone" data-confirm="Restart it now?" data-confirm-tone="plain"><button id="plain" class="btn btn-ghost">Restart</button></form><div style="height:1500px"></div></main><nav class="bottom-nav"><a href="#">Home</a></nav></body>`,
+  "/settings/left": css + `<script src="/js/confirm.js" defer></script><body><main class="main"><div style="overflow:hidden">${menu("left", "display:inline-block").replace('class="menu"', 'class="menu left"')}</div></main></body>`,
+  "/settings/theme": cards.theme,
   "/t/gone": css + "<p>Done</p>",
   "/t/small": css + `<main class="main"><div class="card card-pad stack"><div id="above">Above</div><dl class="du-kv" id="kv"><dt>Size</dt><dd>4 GB</dd></dl><div id="below">Below</div><label class="du-switch" id="sw"><input type="checkbox" role="switch" id="sw-in"><span>Send me a message when it finishes, and one more if it's stuck</span></label><input class="input" type="file" id="file" aria-label="File"><p class="du-truncate" id="cut">${PATH}</p><p class="du-mono" id="mono">0O1l</p></div></main><nav class="bottom-nav"><a href="#">Home</a><a href="#" id="nav">Queue<span class="du-nav-count">12</span></a></nav>`,
   "/t/toast": css + '<body><button id="before">x</button><div id="toasts" class="toasts"></div><script type="module">import { toast } from "/js/toast.js"; window.toast = toast;</script></body>',
@@ -280,6 +283,52 @@ for (const w of [320, 1280]) {
   check(`${w}px: nothing off the side`, r.page <= r.screen + 1 && !r.first, r);
   check(`${w}px: the list says what a token can do`, (await p.textContent("[data-api-tokens]")).includes("only add_task, notify"));
   if (shots) await p.screenshot({ path: `${shots}/tokens-${w}.png`, fullPage: true });
+  await p.close();
+}
+
+console.log("DU 2.6: folding card, radio chips, a left-hand menu and the theme as a file");
+for (const w of [320, 1280]) {
+  const p = await open("/preview.html", w, { isMobile: w < 1000, hasTouch: w < 1000 });
+  const part = (await p.$$("#parts-26 .du-fold"))[1];
+  const seen = () => part.$eval(".card-pad", (e) => e.checkVisibility());
+  check(`${w}px: a folded card is shut`, !(await seen()));
+  await (await part.$("summary")).focus();
+  await p.keyboard.press("Enter");
+  check(`${w}px: and opens from the keyboard`, await seen());
+  check(`${w}px: its heading is big enough to tap`, (await (await part.$("summary")).boundingBox()).height >= 44);
+  const chips = () => p.$$eval("#parts-26 label.du-chip", (els) => els.map((e) => [getComputedStyle(e).backgroundColor, e.querySelector("input").checked]));
+  const before = await chips();
+  await p.click("#parts-26 label.du-chip:nth-child(3)");
+  await p.mouse.move(0, 0);
+  const after = await chips();
+  check(`${w}px: a radio chip is picked by pressing it, and looks it`, !before[2][1] && after[2][1] && !after[0][1] && after[2][0] === before[0][0] && after[0][0] === before[1][0], [before, after]);
+  await p.keyboard.press("ArrowLeft");
+  check(`${w}px: the arrow keys move between them`, (await chips())[1][1]);
+  if (shots) await (await p.$("#parts-26")).screenshot({ path: `${shots}/parts26-${w}.png` });
+  await p.close();
+  const m = await open("/settings/left", w);
+  await m.click("#left summary");
+  const [a, b] = [await (await m.$("#left summary")).boundingBox(), await (await m.$("#left .menu")).boundingBox()];
+  check(`${w}px: a left menu lines up with its button's left`, Math.abs(a.x - b.x) <= 1 && b.y > a.y, [a, b]);
+  await m.close();
+}
+{
+  const p = await browser.newPage({ colorScheme: "dark" });
+  const blocked = [];
+  p.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) blocked.push(m.text()); });
+  await p.goto(base + "/settings/theme");
+  const now = () => p.evaluate(() => [document.documentElement.dataset.theme, document.querySelector('meta[name="theme-color"]').content, document.querySelector('[aria-checked="true"]')?.dataset.themeSet]);
+  check("the app's own setting to begin with", JSON.stringify(await now()) === '["light","#f5f6fa","light"]', await now());
+  for (const [set, theme, bar] of [["dark", "dark", "#090b11"], ["light", "light", "#f5f6fa"], ["system", "dark", "#090b11"]]) {
+    await Promise.all([p.waitForNavigation(), p.click(`[data-theme-set="${set}"]`)]);
+    check(`pressing ${set}`, JSON.stringify(await now()) === JSON.stringify([theme, bar, set]), await now());
+  }
+  await Promise.all([p.waitForNavigation(), p.emulateMedia({ colorScheme: "light" })]);
+  check("System follows the computer", (await now())[0] === "light", await now());
+  await p.evaluate(() => localStorage.setItem("theme", '"><x'));
+  await p.reload();
+  check("nonsense kept in the browser is System", (await now())[2] === "system", await now());
+  check("no inline script was needed", blocked.length === 0, blocked);
   await p.close();
 }
 

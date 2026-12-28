@@ -139,11 +139,20 @@ def colours(lint: Lint, files: list[str], ours: set):
 
 
 # ---------------------------------------------------------------- scripts that run twice
+def plain_module(tag: str) -> bool:
+    """<script type="module"> with an address that has no ?v=: url_for(..., v=none), or a path written out."""
+    src = re.search(r"""\bsrc\s*=\s*("[^"]*"|'[^']*')""", tag)
+    if not src or not re.search(r"""\btype\s*=\s*["']?module\b""", tag):
+        return False
+    return bool(re.search(r"\bv\s*=\s*none\b", src[1], re.I)) or not re.search(r"\{\{|\?", src[1])
+
+
 def twice(lint: Lint, files: list[str], ours: set):
     """A script a page loads and another imports runs twice: its ?v= address and the plain one are different modules, so
-    every press counts twice. What scripts share goes in one that only defines things (lib.js), which no page loads."""
+    every press counts twice. What scripts share goes in one that only defines things (lib.js), which no page loads. Or
+    every page loads it as a module by its plain address, the one the import has: then it's one module, run once."""
     pages = "\n".join(no_comments(text(lint.repo / f), f) for f in files if f.endswith(".html"))
-    loaded = {Path(n).name for tag in re.findall(r"<script\b[^>]*>", pages) for n in re.findall(r"[\w./-]+\.m?js", tag)}
+    loaded = {Path(n).name for tag in re.findall(r"<script\b[^>]*>", pages) if not plain_module(tag) for n in re.findall(r"[\w./-]+\.m?js", tag)}
     for f in files:
         if not f.endswith((".js", ".mjs")) or f in ours or NOT_OURS.search(f):
             continue
@@ -153,7 +162,7 @@ def twice(lint: Lint, files: list[str], ours: set):
                 continue
             there = os.path.normpath(os.path.join(os.path.dirname(f), m[1]))
             if Path(there).name in loaded and there in files and there not in ours:
-                lint.add("runs twice", f"a page loads {Path(there).name} too: move what they share to lib.js", f, i)
+                lint.add("runs twice", f"a page loads {Path(there).name} too: move what they share to lib.js, or load it with v=none", f, i)
 
 
 # ---------------------------------------------------------------- links made with no request

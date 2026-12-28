@@ -6,7 +6,8 @@ Runs on the app's host (not inside a container), as root, from systemd:
   du_sync.py rollback /etc/design-uniformity/<app>.toml  put the previous version back
   du_sync.py status /etc/design-uniformity/<app>.toml    print the status file
   du_sync.py verify /etc/design-uniformity/<app>.toml    say whether its releases are signed; changes nothing
-  du_sync.py install /etc/design-uniformity/<app>.toml   write and start the systemd timer and path units
+  du_sync.py ask /etc/design-uniformity/<app>.toml       report to Control Room, and update if it says to
+  du_sync.py install /etc/design-uniformity/<app>.toml   write and start the systemd timers and path unit
 
 The app never runs this itself. Its Settings page (du_flask.py) reads <state_dir>/status.json and
 asks for a check or a rollback by creating <state_dir>/check-now or <state_dir>/rollback, which a
@@ -23,6 +24,11 @@ Signatures (DESIGN-SPEC 18.2): /etc/design-uniformity/allowed_signers holds the 
 With it, a release whose signature is wrong is always refused. An unsigned one is refused only once
 /etc/design-uniformity/require_signature exists too. No release can change either file.
 
+Control Room (DESIGN-SPEC 18.1): /etc/design-uniformity/control holds its address, put there by hand. With it, every
+run reports how it went, and every few minutes `ask` does too. The answer can put off the nightly update, or start
+one now: nothing else. It can't pick a version, a file or a command, so whoever answers can only change when a release
+goes in. No answer is the same as no hold. Without the file, nothing is sent anywhere.
+
 The app's user can write to <state_dir>, so nothing root relies on is read from there: the versions, the backup
 and the lock are in /var/lib/design-uniformity. Needs Python 3.11+ (tomllib); 3.12+ for the safe tar filter.
 """
@@ -30,6 +36,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -43,6 +50,7 @@ import tempfile
 import time
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,6 +62,7 @@ UNIT_DIR = Path("/etc/systemd/system")
 RECORD_DIR = Path("/var/lib/design-uniformity")       # root's own record per app: versions, backup, lock
 SIGNERS = Path("/etc/design-uniformity/allowed_signers")
 REQUIRE = Path("/etc/design-uniformity/require_signature")
+CONTROL = Path("/etc/design-uniformity/control")      # Control Room's address, if this host has one
 SIGNER = "design-uniformity"                          # the name and the namespace in allowed_signers
 COMMIT_EMAIL = "marctew@users.noreply.github.com"
 HEALTH_WAIT = 90          # seconds to wait for the app after a deploy
@@ -186,6 +195,71 @@ def run(cmd, cwd=None, user=None, check=True, timeout=600) -> subprocess.Complet
         tail = (p.stderr or p.stdout).strip().splitlines()[-3:]
         raise RuntimeError(f"{' '.join(cmd[-4:])} failed: {' '.join(tail) or 'exit ' + str(p.returncode)}")
     return p
+
+
+# ---------------------------------------------------------------- Control Room
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a):
+        return None
+
+
+def control_address() -> str:
+    """Control Room's address from CONTROL, or ''. The file must be root's, like the key."""
+    try:
+        for p in (CONTROL, CONTROL.parent):
+            st = p.stat()
+            if st.st_uid != 0 or st.st_mode & 0o022:
+                print(f"{p} can be changed by someone other than root, so it was ignored.", file=sys.stderr)
+                return ""
+        lines = [x.strip() for x in CONTROL.read_text().splitlines()]
+        url = next((x for x in lines if x and not x.startswith("#")), "").rstrip("/")
+        parts = urllib.parse.urlsplit(url)
+    except (OSError, ValueError):
+        return ""
+    return url if parts.scheme in ("http", "https") and parts.hostname and "@" not in parts.netloc else ""
+
+
+def checkout(cfg: dict, state: State) -> dict:
+    """Which commit the app is on, and how it stands against GitHub (fetched at most hourly)."""
+    if not cfg["git"]:
+        return {}
+    try:
+        stamp = state.home / "fetched"
+        if cfg["push"] and not (stamp.exists() and time.time() - stamp.stat().st_mtime < 3500):
+            stamp.touch()
+            git(cfg, "fetch", "--quiet", check=False)
+        out = {"commit": git(cfg, "rev-parse", "HEAD").stdout.strip(), "dirty": len(dirty(cfg))}
+        p = git(cfg, "rev-list", "--left-right", "--count", "HEAD...@{u}", check=False)
+        if p.returncode == 0:
+            out["ahead"], out["behind"] = map(int, p.stdout.split())
+        return out
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+        return {}
+
+
+def ask_control(cfg: dict, state: State, asking=False) -> dict:
+    """Tell Control Room how this app stands. Returns {"hold": bool, "send": bool}: both False with no Control Room,
+    no answer, or an answer that makes no sense. It only hands out a Send now when `asking`."""
+    nothing, url = {"hold": False, "send": False}, control_address()
+    if not url:
+        return nothing
+    d = state.data
+    report = {"app": cfg["id"], "name": cfg["app"], "channel": cfg["channel"], "asking": asking,
+              "auto": bool(state.prefs().get("auto", cfg["auto"])), **checkout(cfg, state),
+              **{k: d.get(k) for k in ("installed", "previous", "available", "result", "message", "warning", "signature",
+                                       "checked_at", "installed_at")}}
+    req = urllib.request.Request(f"{url}/api/design/ask", data=json.dumps(report).encode(),
+                                 headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
+    try:                                          # on the home network, so no proxy; and it isn't sent on elsewhere
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect).open(req, timeout=5) as r:
+            body = r.read(10_001)
+        said = json.loads(body) if len(body) <= 10_000 else {}
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        print(f"Control Room didn't answer ({e}), so this carries on without it.", file=sys.stderr)
+        return nothing
+    if not isinstance(said, dict):
+        return nothing
+    return {k: said.get(k) is True for k in nothing}
 
 
 # ---------------------------------------------------------------- the release
@@ -427,6 +501,9 @@ def cmd_run(cfg: dict, state: State, force_apply: bool):
         if not (auto or force_apply):
             state.save(result="available", message=f"{tag} is out. Automatic updates are off, so use Check now to install it.")
             return
+        if not force_apply and ask_control(cfg, state)["hold"]:
+            state.save(result="available", message=f"{tag} is out. Updates are on hold in Control Room, so use Check now to install it anyway.")
+            return
         apply(cfg, state, root, version, tag)
         if number(tag) >= number(state.record.get("highest")):
             self_update(root)                     # never backwards: an old updater doesn't check signatures
@@ -601,6 +678,25 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 """,
+        f"{name}-ask.service": f"""[Unit]
+Description=Design Uniformity: report to Control Room, and update {cfg['app']} if it says to
+ConditionPathExists={CONTROL}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 {INSTALL_DIR}/du_sync.py ask {cfg['config_path']}
+""",
+        f"{name}-ask.timer": f"""[Unit]
+Description=Design Uniformity: ask Control Room about {cfg['app']}
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target
+""",
         f"{name}.path": f"""[Unit]
 Description=Design Uniformity Check now / Roll back requests for {cfg['app']}
 
@@ -616,13 +712,14 @@ WantedBy=paths.target
     for fname, text in units.items():
         (UNIT_DIR / fname).write_text(text)
     run(["systemctl", "daemon-reload"])
-    run(["systemctl", "enable", "--now", f"{name}.timer", f"{name}.path"])
-    print(f"Installed {name}.timer (nightly) and {name}.path (Check now). Run it once now with:\n"
+    run(["systemctl", "enable", "--now", f"{name}.timer", f"{name}-ask.timer", f"{name}.path"])
+    print(f"Installed {name}.timer (nightly), {name}-ask.timer (Control Room, once {CONTROL} is there) and "
+          f"{name}.path (Check now). Run it once now with:\n"
           f"  systemctl start {name}.service")
 
 
 def main(argv):
-    if len(argv) != 3 or argv[1] not in ("run", "flagged", "rollback", "status", "verify", "install"):
+    if len(argv) != 3 or argv[1] not in ("run", "flagged", "rollback", "status", "verify", "ask", "install"):
         print(__doc__)
         return 2
     cfg = load_config(argv[2])
@@ -646,6 +743,10 @@ def main(argv):
         return 0
     action = argv[1]
     force = False
+    if action == "ask":                           # from its own timer: only a Send now goes further than a report
+        if not ask_control(cfg, state, asking=True)["send"]:
+            return 0
+        action, force = "run", True
     if action == "flagged":                       # from systemd: the timer, or a flag from the app
         if (state.dir / "rollback").exists():
             action = "rollback"
@@ -669,6 +770,7 @@ def main(argv):
         raise
     finally:
         state.save(busy=False)
+        ask_control(cfg, state)                   # how it went
     print(state.data.get("message", ""))
     return 0
 

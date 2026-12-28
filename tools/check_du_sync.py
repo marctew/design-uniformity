@@ -82,6 +82,22 @@ class Health(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class Control(http.server.BaseHTTPRequestHandler):
+    """A Control Room: keeps what it's told, and says what it's been given to say."""
+    say, code, heard = {}, 200, []
+
+    def do_POST(self):
+        Control.heard.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+        self.send_response(Control.code)
+        if Control.code == 302:
+            self.send_header("Location", "/elsewhere")
+        self.end_headers()
+        self.wfile.write(Control.say if isinstance(Control.say, bytes) else json.dumps(Control.say).encode())
+
+    def log_message(self, *a):
+        pass
+
+
 def sh(cmd, cwd=None, user=None):
     return du_sync.run(cmd, cwd=cwd, user=user)
 
@@ -95,6 +111,7 @@ def main():
     du_sync.INSTALL_DIR = tmp / "opt"
     du_sync.SETTLE, du_sync.POLL, du_sync.RETRY = 0, 0.2, 0.1      # the health server here answers at once
     du_sync.SIGNERS, du_sync.REQUIRE = tmp / "etc/allowed_signers", tmp / "etc/require_signature"
+    du_sync.CONTROL = tmp / "etc/control"
     (tmp / "opt").mkdir()
     (tmp / "opt/du_sync.py").write_text("# the updater before\n")
     (tmp / "etc").mkdir(mode=0o755)
@@ -465,6 +482,82 @@ health = "http://127.0.0.1:{srv.server_port}/"
     check("signed goes in", go() == 0 and status()["signature"] == "good", status())
     check("signed Roll back works", go("rollback") == 0 and status()["signature"] == "good", status())
     check("no release touched the key or the flag", du_sync.SIGNERS.read_text() == line("marc") and du_sync.REQUIRE.exists())
+
+    print("Control Room: hold, send now and reports")
+    room = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Control)
+    threading.Thread(target=room.serve_forever, daemon=True).start()
+
+    def told():
+        return Control.heard[-1][1] if Control.heard else {}
+
+    n = 100                                       # past every version above, with automatic updates back on
+    (state_dir / "prefs.json").write_text('{"auto": true}')
+    offer("marc")
+    go()
+    check("no control file: nothing is sent, and asking does nothing", go("ask") == 0 and not Control.heard)
+    du_sync.CONTROL.write_text(f"# Control Room\nhttp://127.0.0.1:{room.server_port}/\n")
+    now_on = status()["installed"]
+    check("a run reports in", go("flagged") == 0 and Control.heard[-1][0] == "/api/design/ask" and told().get("installed") == now_on
+          and told()["app"] == "testapp" and told()["result"] == "ok" and told()["asking"] is False, told())
+    head = g("rev-parse", "HEAD").stdout.strip()
+    check("with where the checkout is", (told()["commit"], told()["behind"], told()["ahead"], told()["dirty"]) == (head, 0, 0, 0), told())
+    v = offer("marc")
+    Control.say = {"hold": True}
+    check("held: the nightly run leaves it", go("flagged") == 0 and status()["installed"] == now_on and status()["result"] == "available"
+          and "on hold" in status()["message"], status())
+    check("held: and says so", told()["available"] == v and told()["installed"] == now_on)
+    check("held: asking doesn't install it either", go("ask") == 0 and status()["installed"] == now_on and told()["asking"] is True)
+    Control.say = {"hold": True, "send": True}
+    check("Send now goes past the hold", go("ask") == 0 and status()["installed"] == v, status())
+    check("and the last report says it went in", told()["installed"] == v and told()["result"] == "updated", told())
+    v = offer("marc")
+    (state_dir / "check-now").touch()
+    Control.say = {"hold": True}
+    check("Check now on the host goes past the hold too", go("flagged") == 0 and status()["installed"] == v, status())
+    heard, commits = len(Control.heard), len(log())
+    Control.say = {"hold": False}
+    go("ask")
+    check("asking with nothing to do sends one report and changes nothing", len(Control.heard) == heard + 1 and len(log()) == commits)
+    (app / "app.py").write_text("print('edited')\n")
+    go("ask")
+    check("uncommitted changes are counted", told()["dirty"] == 1, told())
+    g("checkout", "--", "app.py")
+    for what, code, say in (("an error", 500, {"hold": True}), ("a redirect", 302, {"hold": True}), ("nonsense", 200, b"<html>"),
+                            ("a list", 200, b"[1]"), ("an answer that's too big", 200, b'{"hold": true, "x": "' + b"x" * 200000 + b'"}'),
+                            ("the word yes", 200, {"hold": "yes"})):
+        v = offer("marc")
+        Control.code, Control.say = code, say
+        check(f"{what} isn't a hold", go("flagged") == 0 and status()["installed"] == v, status())
+    Control.code, Control.say = 200, {"send": "v1.0"}
+    before = status()["installed"]
+    go("ask")
+    check("it can't choose a version", status()["installed"] == before, status())
+    Control.say = {"hold": True}
+    os.chmod(du_sync.CONTROL, 0o666)
+    v = offer("marc")
+    check("a control file others can change is ignored", go("flagged") == 0 and status()["installed"] == v, status())
+    os.chmod(du_sync.CONTROL, 0o644)
+    for bad in ("", "ftp://127.0.0.1/", "http://user:pw@127.0.0.1/", "file:///etc/passwd"):
+        du_sync.CONTROL.write_text(bad)
+        heard = len(Control.heard)
+        go("ask")
+        check(f"{bad or 'an empty file'!r} isn't an address", len(Control.heard) == heard)
+    du_sync.CONTROL.write_text(f"http://127.0.0.1:{room.server_port}")
+    room.shutdown()
+    room.server_close()
+    v = offer("marc")
+    check("no Control Room: updates carry on", go("flagged") == 0 and status()["installed"] == v, status())
+    du_sync.CONTROL.unlink()
+
+    du_sync.UNIT_DIR = tmp / "units"
+    du_sync.UNIT_DIR.mkdir()
+    ran, real = [], du_sync.run
+    du_sync.run = lambda cmd, **kw: ran.append(cmd)
+    go("install")
+    du_sync.run = real
+    unit = (du_sync.UNIT_DIR / "du-sync-testapp-ask.service").read_text()
+    check("install writes the timer that asks, for hosts with a control file",
+          f"ConditionPathExists={du_sync.CONTROL}" in unit and "du_sync.py ask " in unit and "du-sync-testapp-ask.timer" in ran[-1], ran)
 
     srv.shutdown()
     shutil.rmtree(tmp)

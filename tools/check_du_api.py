@@ -31,6 +31,9 @@ TOKENS = {
     "o": {"id": 4, "name": "Junk Drawer", "scope": "write", "actions": "add_task"},
     "oa": {"id": 5, "name": "An app's", "scope": "write", "app": "junk-drawer", "actions": ["add_task"]},
     "none": {"id": 6, "name": "Nothing", "scope": "write", "actions": ""},
+    "in": {"id": 8, "name": "Postroom", "scope": "write", "app": "postroom", "actions": "inbound"},
+    "ina": {"id": 9, "name": "Both", "scope": "write", "app": "postroom", "actions": "add_task,inbound"},
+    "inx": {"id": 10, "name": "No app", "scope": "write", "actions": "inbound"},
     "wn": {"id": 7, "name": "Whole", "scope": "write", "actions": None},
 }
 now = [1_800_000_000.0]
@@ -248,6 +251,38 @@ for bad in ({"scope": "actions"}, {"scope": "actions", "actions": ["add_task", "
         check(f"the form refuses {bad}", False, got)
     except ValueError as e:
         check(f"the form refuses {bad}", str(e).endswith("."))
+
+# a token that can only keep its own items here (v2.6)
+app, core = make_old()
+c = app.test_client()
+put = lambda t: c.put("/api/v1/inbound/items/x", headers=H(t)).status_code  # noqa: E731
+check("an inbound token keeps its items here", put("in") == 200)
+others = [c.post("/api/v1/actions/add_task", headers=H("in")).status_code, c.get("/api/v1/feeds/today", headers=H("in")).status_code,
+          c.post("/api/v1/items", headers=H("in")).status_code, c.get("/display/card", headers=H("in")).status_code,
+          c.get("/api/v1/inboundish", headers=H("in")).status_code]
+check("and does nothing else", others == [403] * 5, others)
+check("one that has an action as well does both", put("ina") == 200 and c.post("/api/v1/actions/add_task", headers=H("ina")).status_code == 200)
+check("without an app it can't", put("inx") == 403)
+check("a token for an action alone can't", put("oa") == 403)
+m = c.get("/api/v1/meta", headers=H("in")).json
+check("meta tells it about inbound, and no actions", "inbound" in m and not m["actions"] and not m["feeds"], m)
+m = c.get("/api/v1/meta", headers=H("o")).json
+check("and doesn't tell a token that can't use it", "inbound" not in m, m)
+form = lambda **kw: core.token_access(MultiDict([(k, x) for k, v in kw.items() for x in (v if isinstance(v, list) else [v])]))  # noqa: E731
+check("the form: inbound, for an app", form(scope="actions", actions=["inbound"], app="postroom") == ("write", "inbound"))
+check("the form: with an action too", form(scope="actions", actions=["inbound", "add_task"], app="postroom") == ("write", "add_task,inbound"))
+plain = make(inbound=False)[1]
+for who, bad in ((core, {"scope": "actions", "actions": "inbound"}), (core, {"scope": "actions", "actions": "inbound", "app": " "}),
+                 (plain, {"scope": "actions", "actions": "inbound", "app": "postroom"})):
+    try:
+        check(f"the form refuses {bad}", False, who.token_access(MultiDict(bad)))
+    except ValueError as e:
+        check(f"the form refuses {bad}" + ("" if who is core else " where nothing's kept"), str(e).endswith("."))
+try:
+    core.add_action("inbound", "Clash", {})
+    check("no action can be called inbound", False)
+except ValueError:
+    check("no action can be called inbound", True)
 
 # caching (v1.20): nothing the API answers may be kept by a shared cache
 check("an error is no-store", "no-store" in (c.put("/api/v1/inbound/items/x").headers.get("Cache-Control") or ""))
