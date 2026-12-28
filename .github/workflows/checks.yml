@@ -34,6 +34,14 @@ jobs:
             run: python tools/check_du_auth.py
           - name: Sign-in safety
             run: python tools/check_du_web.py
+          - name: Pushes
+            run: python tools/check_du_notify.py
+          - name: Home Assistant, paho 1.6
+            run: python tools/check_du_mqtt.py
+            paho: "==1.6.1"
+          - name: Home Assistant, paho 2
+            run: python tools/check_du_mqtt.py
+            paho: ">=2,<3"
           - name: API
             run: python tools/check_du_api.py
           - name: Pocket ID apps
@@ -48,6 +56,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q flask authlib requests
+      - if: matrix.paho
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mosquitto
+          sudo systemctl stop mosquitto
+          pip install -q "paho-mqtt${{ matrix.paho }}"
       - if: matrix.browser
         run: |
           npm install -g --silent playwright

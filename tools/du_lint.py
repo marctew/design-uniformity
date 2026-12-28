@@ -14,6 +14,7 @@ Exit 1 when there are problems. Keep the results out of this repo: it's public, 
 A line with du-ok in it (in a comment, with why) is left alone by the colour checks.
 """
 import argparse
+import ast
 import difflib
 import json
 import os
@@ -135,6 +136,165 @@ def colours(lint: Lint, files: list[str], ours: set):
             for sel, i in selectors(s):
                 if sel in shared:
                     lint.add("copied part", f"{sel} is a shared class: the app's own rule changes it here only", f, i)
+
+
+# ---------------------------------------------------------------- scripts that run twice
+def twice(lint: Lint, files: list[str], ours: set):
+    """A script a page loads and another imports runs twice: its ?v= address and the plain one are different modules, so
+    every press counts twice. What scripts share goes in one that only defines things (lib.js), which no page loads."""
+    pages = "\n".join(no_comments(text(lint.repo / f), f) for f in files if f.endswith(".html"))
+    loaded = {Path(n).name for tag in re.findall(r"<script\b[^>]*>", pages) for n in re.findall(r"[\w./-]+\.m?js", tag)}
+    for f in files:
+        if not f.endswith((".js", ".mjs")) or f in ours or NOT_OURS.search(f):
+            continue
+        for i, line in enumerate(text(lint.repo / f).split("\n"), 1):
+            m = re.search(r"""(?:\bfrom|\bimport)\s*\(?\s*["'](\.{1,2}/[^"']+\.m?js)["']""", line)
+            if not m or "du-ok" in line or line.lstrip().startswith(("//", "*")):
+                continue
+            there = os.path.normpath(os.path.join(os.path.dirname(f), m[1]))
+            if Path(there).name in loaded and there in files and there not in ours:
+                lint.add("runs twice", f"a page loads {Path(there).name} too: move what they share to lib.js", f, i)
+
+
+# ---------------------------------------------------------------- links made with no request
+class Code:
+    """The app's Python, well enough to follow calls: which function a name means, from where it's used."""
+
+    def __init__(self, repo: Path, files: list[str]):
+        self.repo, self.trees, self.defs, self.imports, self.inside = repo, {}, {}, {}, {}
+        for f in files:
+            if f.endswith(".py") and not NOT_OURS.search(f) and not re.search(r"(^|/)(tools|test_|conftest|du_)", f):
+                try:
+                    self.trees[f] = ast.parse(text(repo / f))
+                except SyntaxError:
+                    continue
+        for f, tree in self.trees.items():
+            self._read(f, tree, None, None)
+            for n in ast.walk(tree):
+                if isinstance(n, ast.ImportFrom):
+                    base = Path(f).parent if n.level else Path()
+                    for _ in range(max(0, n.level - 1)):
+                        base = base.parent
+                    base = base.joinpath(*(n.module or "").split(".")) if n.module else base
+                    for a in n.names:
+                        self.imports[f, a.asname or a.name] = (self._module(base / a.name), None) if self._module(base / a.name) \
+                            else (self._module(base), a.name)
+                elif isinstance(n, ast.Import):
+                    for a in n.names:
+                        if a.asname or "." not in a.name:
+                            self.imports[f, a.asname or a.name] = (self._module(Path(*a.name.split("."))), None)
+
+    def _module(self, p: Path):
+        return next((str(c) for c in (p.with_name(p.name + ".py"), p / "__init__.py") if p.name and str(c) in self.trees), None)
+
+    def _read(self, f, node, inside, cls):
+        for n in ast.iter_child_nodes(node):
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self.defs.setdefault((f, n.name), []).append((n, inside, cls))
+                self.inside[n] = (inside, cls)
+                self._read(f, n, n, cls)
+            else:
+                self._read(f, n, inside, n.name if isinstance(n, ast.ClassDef) else cls)
+
+    def find(self, f, what, inside, cls):
+        """(file, function) for a Name or Attribute, or None when it can't be told."""
+        if isinstance(what, ast.Name):
+            around, i = [None], inside
+            while i:
+                around.append(i)
+                i = self.inside.get(i, (None, None))[0]
+            found = [n for n, where, c in self.defs.get((f, what.id), []) if where in around and (c is None or where)]
+            if found:
+                return f, found[-1]
+            there, name = self.imports.get((f, what.id), (None, None))
+            return self._top(there, name) if there and name else None
+        if isinstance(what, ast.Attribute):
+            if isinstance(what.value, ast.Name) and (f, what.value.id) in self.imports:
+                there, name = self.imports[f, what.value.id]
+                return self._top(there, what.attr) if there and not name else None
+            own = [(n, c) for n, _, c in self.defs.get((f, what.attr), []) if c]
+            same = [n for n, c in own if c == cls] if isinstance(what.value, ast.Name) and what.value.id == "self" else []
+            return (f, same[0]) if same else (f, own[0][0]) if len(own) == 1 else None
+        return None
+
+    def _top(self, f, name):
+        found = [n for n, where, c in self.defs.get((f, name), []) if where is None and c is None]
+        return (f, found[-1]) if found else None
+
+
+def called(name: str, call: ast.Call) -> bool:
+    return isinstance(call.func, (ast.Name, ast.Attribute)) and name == (call.func.id if isinstance(call.func, ast.Name) else call.func.attr)
+
+
+def steps(node):
+    """What running a function's body does, in order: not the functions it only defines, nor what's in a request made for it."""
+    for n in ast.iter_child_nodes(node):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if isinstance(n, (ast.With, ast.AsyncWith)) and any(
+                called("test_request_context", c) for i in n.items for c in ast.walk(i.context_expr) if isinstance(c, ast.Call)):
+            continue
+        yield n
+        yield from steps(n)
+
+
+def no_request(lint: Lint, files: list[str]):
+    """A page link made in a background thread, where there's no request to make it with: it crashes, but only when the job
+    has something to link to. Follows the calls it can work out from each Thread, so it can miss one, through a dict say."""
+    code = Code(lint.repo, files)
+    if any("SERVER_NAME" in text(lint.repo / f) for f in code.trees):
+        return                                                      # then links work anywhere
+    pages = {f.split("/templates/", 1)[1]: f for f in files if "/templates/" in f}
+    said = set()
+
+    def follow(f, fn, way):
+        lines = text(lint.repo / f).split("\n")
+        body = list(steps(fn))
+        calls = [n for n in body if isinstance(n, ast.Call)]
+        if any(called("has_request_context", c) for c in calls):
+            return
+        for c in calls:
+            bad = "url_for" if called("url_for", c) else ""
+            if called("render_template", c) and c.args and isinstance(c.args[0], ast.Constant) and c.args[0].value in pages \
+                    and "url_for(" in no_comments(text(lint.repo / pages[c.args[0].value]), ".html"):
+                bad = c.args[0].value
+            if bad and (f, c.lineno) not in said and "du-ok" not in lines[c.lineno - 1]:
+                said.add((f, c.lineno))
+                lint.add("no request", f"{bad} needs a request, and this runs in the background ({' → '.join(way)}): "
+                         "wrap the job in app.test_request_context()", f, c.lineno)
+            there = code.find(f, c.func, fn, code.inside.get(fn, (None, None))[1])
+            if there and there[1] not in seen:
+                seen.add(there[1])
+                follow(*there, [*way, there[1].name])
+
+    for f, tree in code.trees.items():
+        for (g, _), found in list(code.defs.items()):
+            if g != f:
+                continue
+            for fn, _, cls in found:
+                for c in steps(fn):
+                    if isinstance(c, ast.Call) and (called("Thread", c) or called("Timer", c)):
+                        target = next((k.value for k in c.keywords if k.arg in ("target", "function")), c.args[1] if len(c.args) > 1 else None)
+                        if isinstance(target, ast.Lambda):
+                            target = target.body.func if isinstance(target.body, ast.Call) else None
+                        there = code.find(f, target, fn, cls) if target is not None else None
+                        if there:
+                            seen = {there[1]}
+                            follow(*there, [there[1].name])
+
+
+# ---------------------------------------------------------------- the app's own copy of shared code
+def own_code(lint: Lint, files: list[str], ours: set):
+    names = {Path(f).name for f in ours}
+    for f in files:
+        if not f.endswith(".py") or f in ours or NOT_OURS.search(f) or re.search(r"(^|/)(tools|agent)/", f):
+            continue
+        s = "\n".join("" if "du-ok" in line else line for line in text(lint.repo / f).split("\n"))
+        if re.search(r"\bpaho\.mqtt\b|\baiomqtt\b", s) and re.search(r"^\s*(import|from) (paho|aiomqtt)", s, re.M):
+            lint.add("own code", "talks to MQTT itself: du_mqtt.py does that" + (", and it's here" if "du_mqtt.py" in names else ""), f)
+        if re.search(r"ntfy", s, re.I) and re.search(r"""["'](topic|Title)["']\s*:|Bearer""", s) \
+                and re.search(r"requests\.post\(|urllib\.request\.Request\(|httpx\.post\(", s):
+            lint.add("own code", "sends to ntfy itself: du_notify.py does that" + (", and it's here" if "du_notify.py" in names else ""), f)
 
 
 # ---------------------------------------------------------------- the running app
@@ -289,7 +449,11 @@ def main(argv: list[str]) -> int:
         sys.exit(f"{a.repo} isn't a git checkout.")
     lint = Lint(a.repo.resolve())
     files = [f for f in git(lint.repo, "ls-files").splitlines() if (lint.repo / f).is_file()]
-    colours(lint, files, copies(lint, files))
+    ours = copies(lint, files)
+    colours(lint, files, ours)
+    twice(lint, files, ours)
+    no_request(lint, files)
+    own_code(lint, files, ours)
     pages, cookie = ["/login", *a.page], os.environ.get("DU_LINT_COOKIE", "")
 
     def running(base, fresh=False):

@@ -89,6 +89,55 @@ def main():
         r = lint(tmp, name.replace(" ", "-").replace("'", ""), change)
         p = r["problems"]
         check(name, len(p) == 1 and p[0]["check"] == kind and words in p[0]["message"] and p[0]["line"] == line and r["code"] == 1, p)
+
+    jobs = '''import threading
+from . import app
+from .links import page
+
+def start():
+    def every_hour():
+        while True:
+            hourly()
+    threading.Thread(target=every_hour, daemon=True).start()
+
+def hourly():
+    with app.%s():
+        print(page(3))
+'''
+    links = "from flask import url_for\n\n\ndef page(n):\n    return url_for('login', n=n)\n"
+    job = {"app/links.py": links, "app/jobs.py": jobs % "app_context"}
+    r = lint(tmp, "background", job)["problems"]
+    check("a page link made in a background thread, two files away", len(r) == 1 and r[0]["check"] == "no request" and r[0]["file"] == "app/links.py"
+          and r[0]["line"] == 5 and "every_hour → hourly → page" in r[0]["message"], r)
+    for name, change in (("is fine with a request made for it", {"app/jobs.py": jobs % "test_request_context"}),
+                         ("is fine where links work anywhere", {"app/config.py": "SERVER_NAME = 'x.example'\n"}),
+                         ("is fine if the code asks first", {"app/links.py": links.replace("    return", "    from flask import has_request_context\n    return has_request_context() and")}),
+                         ("is fine in a page", {"app/jobs.py": "from .links import page\n\n\ndef view():\n    return page(3)\n"})):
+        r = lint(tmp, name.replace(" ", "-"), {**job, **change})["problems"]
+        check(name, r == [], r)
+    mail = {"app/templates/mail.html": "<p>{{ url_for('login') }}</p>\n", "app/templates/plain.html": "<p>Hello</p>\n",
+            "app/links.py": "from flask import render_template\n\n\ndef page(n):\n    return render_template('%s')\n", "app/jobs.py": jobs % "app_context"}
+    for t, bad in (("mail.html", 1), ("plain.html", 0)):
+        r = lint(tmp, t[:-5], {**mail, "app/links.py": mail["app/links.py"] % t})["problems"]
+        check(f"a template with{'' if bad else 'out'} a link in it", len(r) == bad and all(t in x["message"] for x in r), r)
+
+    page = GOOD["app/templates/login.html"]
+    tag = '<script type="module" src="{{ url_for(\'static\', filename=\'%s\') }}"></script>\n'
+    js = {"app/static/app.js": "export const post = 1;\n", "app/static/lib.js": "export const post = 1;\n"}
+    for name, src, change, n in (("a page's script imported by another", "app.js", 'import { x } from "./app.js";\n', 1),
+                                 ("what they share in lib.js", "lib.js", 'import { x } from "./app.js";\n', 0),
+                                 ("in a comment", "app.js", '// import { x } from "./app.js";\n', 0)):
+        r = lint(tmp, "twice-" + name.replace(" ", "-").replace("'", ""), {**js, "app/templates/login.html": page + tag % (src if n or "comment" in name else "other.js"),
+                                                                      "app/static/other.js": change})["problems"]
+        check(name + (": runs twice" if n else ": fine"), len(r) == n and all(x["check"] == "runs twice" and x["file"] == "app/static/other.js" for x in r), r)
+
+    for name, body, n in (("its own ntfy code", 'import requests\n# ntfy\nrequests.post("x", json={"topic": "a"})\n', 1),
+                          ("using du_notify", "from .du_notify import send\nsend('ntfy', 'a', 'b', 'c')\n", 0),
+                          ("its own MQTT code", "def go():\n    import paho.mqtt.client as m\n", 1),
+                          ("MQTT code with a reason", "import paho.mqtt.client as m    # du-ok: async\n", 0)):
+        r = lint(tmp, "own-" + name.replace(" ", "-"), {"app/push.py": body})["problems"]
+        check(name + ("" if n else ": fine"), len(r) == n and all(x["check"] == "own code" for x in r), r)
+
     shallow = subprocess.run(["git", "log", "--format=%h", "--", "css/uniform.css"], cwd=ROOT, capture_output=True, text=True).stdout.split()
     if len(shallow) > 1:
         old = subprocess.run(["git", "show", f"{shallow[-1]}:css/uniform.css"], cwd=ROOT, capture_output=True, check=True).stdout.decode()
