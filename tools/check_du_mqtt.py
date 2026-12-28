@@ -233,6 +233,16 @@ try:
     b.wake()
     check("switched off: it leaves properly", until(lambda: ha.now["app/availability"] == "offline") and until(lambda: statuses[-1] == "Switched off"), statuses)
 
+    print("A status that changes while the app is still saving the last one")
+    slow = []
+
+    def save(words):
+        time.sleep(0.2)                                     # a busy database: the broker has answered by the time it's done
+        slow.append(words)
+    b2 = Bridge("slow", broker=lambda: Broker("127.0.0.1", mq.port, "app", "right"), messages=dict, on_status=save).start()
+    check("the new one is passed on too", until(lambda: slow and slow[-1] == "Connected", 3), (slow, b2.status))
+    b2.stop()
+
     print("The Test button")
     check("right", try_broker(Broker("127.0.0.1", mq.port, "app", "right")) == (True, f"Connected to 127.0.0.1:{mq.port}."))
     r = try_broker(Broker("127.0.0.1", mq.port, "app", "wrong"))

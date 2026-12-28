@@ -249,10 +249,11 @@ class Bridge:
                 log.exception("Home Assistant: a command on %s failed", topic)
 
     def _tell(self):
-        if self._on_status and self.status != self._told:
+        now = self.status                                   # paho's thread can change it while the app is saving this one
+        if self._on_status and now != self._told:
             try:
-                self._on_status(self.status)
-                self._told = self.status
+                self._on_status(now)
+                self._told = now
             except Exception:                               # noqa: BLE001
                 log.exception("Home Assistant: keeping the status")
 
