@@ -8,7 +8,7 @@ New app, on the LAN and through the tunnel. Checked by hand and by its tests, an
 
 | App | Date | Release | Fixed | Left |
 |---|---|---|---|---|
-| Tollgate (475) | 2026-12-28 | v2.5, by the updater (`state_owner = "tollgate"`, signed releases only) | New app. `du_lint` 0 problems; `check_api.py` all good on a local demo. Caching as section 12: through the tunnel static is `no-cache`, pages are `no-store` and `DYNAMIC`, never `HIT`. `ProxyFix` with `x_for=0`; made-up `X-Forwarded-For` and `CF_Connecting_IP` don't get round the lockout. `API_PUBLIC=0`, so `/api/v1/` is 403 through the tunnel, and it also checks where a request came from. Pocket ID linked and used from a phone. A real Docket push. In both shared Cache Rules; Browser Integrity Check off for `/v1/` only; its own rule sends plain http to https, as Always Use HTTPS is off for the zone. | The webhooks card's gap (shared). Home Assistant not tried. |
+| Tollgate (475) | 2026-12-28 | v2.5, by the updater (`state_owner = "tollgate"`, signed releases only) | New app. `check_api.py` all good on a local demo. Caching as section 12: through the tunnel static is `no-cache`, pages are `no-store` and `DYNAMIC`, never `HIT`. `ProxyFix` with `x_for=0`; made-up `X-Forwarded-For` and `CF_Connecting_IP` don't get round the lockout. `API_PUBLIC=0`, so `/api/v1/` is 403 through the tunnel, and it also checks where a request came from. Pocket ID linked and used from a phone. A real Docket push. In both shared Cache Rules (section 13). | The webhooks card's gap (shared). Home Assistant not tried. |
 
 ## Pitwall (472) built to the standard (2026-12-24, on v1.35)
 
