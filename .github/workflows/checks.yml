@@ -59,7 +59,7 @@ jobs:
       - if: matrix.paho
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq mosquitto
-          sudo systemctl stop mosquitto
+          sudo cp /usr/sbin/mosquitto /usr/local/bin/        # AppArmor holds the packaged one to /etc/mosquitto
           pip install -q "paho-mqtt${{ matrix.paho }}"
       - if: matrix.browser
         run: |

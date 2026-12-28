@@ -62,12 +62,12 @@ class Mosquitto:
 
     def start(self):
         exe = shutil.which("mosquitto") or "/usr/sbin/mosquitto"
-        self.p = subprocess.Popen([exe, "-c", str(self.folder / "conf")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.p = subprocess.Popen([exe, "-c", str(self.folder / "conf")], stdout=(self.folder / "log").open("a"), stderr=subprocess.STDOUT)
 
         def up():
             with socket.socket() as s:
                 return s.connect_ex(("127.0.0.1", self.port)) == 0
-        assert until(up), "mosquitto didn't start"
+        assert until(up), "mosquitto didn't start: " + (self.folder / "log").read_text()[-500:]
 
     def stop(self):
         self.p.terminate()
