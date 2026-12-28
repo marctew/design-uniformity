@@ -35,6 +35,7 @@ print(json.dumps({
   "hook": env.get_template("webhooks_card.html").render(webhooks=[], webhook_new={"secret": "sec_456", "name": "HA"}, webhook_event_types=[], webhook_urls=wh),
   "about": env.get_template("about.html").render(about={"tagline": "Files in " + P, "name": ("My", "App"), "icon": "", "facts": [("Destination", P)], "data": [("Database", P)], "data_note": "Everything lives in " + P, "built_with": ["Flask"]}),
 }))`, path.join(ROOT, "templates/partials"), PATH], { encoding: "utf8" }));
+const menu = (id, at) => `<details class="menu-wrap" data-du-menu id="${id}" style="${at}"><summary class="btn-icon" aria-label="More">⋮</summary><div class="menu"><button type="button" class="menu-item" id="${id}-one">Rename</button><form method="post" action="/t/gone" data-confirm="Delete it for good?"><button class="menu-item danger">Delete</button></form></div></details>`;
 const settings = (body) => css + `<script src="/js/confirm.js" defer></script><body><main class="main"><div class="du-settings">${body}</div></main></body>`;
 let made = 0;
 const pages = {
@@ -44,6 +45,9 @@ const pages = {
   "/t/long": css + `<main class="main">${cards.about}<div class="banner banner-warning"><svg class="icon"></svg><div>Couldn't read ${PATH}</div></div><form class="card card-pad stack"><input type="hidden"><p id="first" class="hint">${PATH}</p><p id="second">Two</p></form><div class="du-row"><div class="du-row-main"><a class="du-row-title" href="#">${PATH}</a></div></div></main>`,
   "/t/tiles": css + `<main class="main"><div class="grid-tiles">${["Left to spend", "Bills", "In", "Out"].map((n) => `<div class="card stat"><div class="stat-top"><div style="min-width:0"><div class="eyebrow">${n}</div><div class="stat-value">${LONG}</div><div class="stat-sub">Goes £42 overdrawn on 28 January, the day before payday</div></div><div class="stat-icon tone-accent"><svg class="h-5 w-5"></svg></div></div></div>`).join("")}</div></main>`,
   "/t/signin": css + '<body class="du-signin"><main class="card card-pad stack"><div class="du-signin-brand">My App</div><form class="stack"><div class="field"><label class="label" for="p">Password</label><input id="p" type="password" class="input"></div><button class="btn btn-primary">Sign in</button></form></main></body>',
+  "/settings/menus": css + `<script src="/js/confirm.js" defer></script><body><main class="main"><div class="card card-pad" style="overflow:hidden;width:200px">${menu("top", "float:right")}</div><div class="card card-pad" style="overflow:hidden;position:absolute;left:0;top:640px;width:120px">${menu("low", "display:inline-block")}</div><form method="post" action="/t/gone" data-confirm="Restart it now?" data-confirm-tone="plain"><button id="plain" class="btn btn-ghost">Restart</button></form><div style="height:1500px"></div></main><nav class="bottom-nav"><a href="#">Home</a></nav></body>`,
+  "/t/gone": css + "<p>Done</p>",
+  "/t/small": css + `<main class="main"><div class="card card-pad stack"><div id="above">Above</div><dl class="du-kv" id="kv"><dt>Size</dt><dd>4 GB</dd></dl><div id="below">Below</div><label class="du-switch" id="sw"><input type="checkbox" role="switch" id="sw-in"><span>Send me a message when it finishes, and one more if it's stuck</span></label><input class="input" type="file" id="file" aria-label="File"><p class="du-truncate" id="cut">${PATH}</p><p class="du-mono" id="mono">0O1l</p></div></main><nav class="bottom-nav"><a href="#">Home</a><a href="#" id="nav">Queue<span class="du-nav-count">12</span></a></nav>`,
   "/t/toast": css + '<body><button id="before">x</button><div id="toasts" class="toasts"></div><script type="module">import { toast } from "/js/toast.js"; window.toast = toast;</script></body>',
 };
 const server = http.createServer(async (req, res) => {
@@ -115,6 +119,80 @@ for (const w of [320, 1280]) {
   const b = await p.$eval("main", (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: innerWidth - r.right, w: r.width, scrolls: document.documentElement.scrollHeight > innerHeight + 1 }; });
   check(`${w}px: centred, up to 380px, no scrolling`, Math.abs(b.l - b.r) <= 1 && b.l >= 15 && b.w <= 381 && !b.scrolls, b);
   if (shots) await p.screenshot({ path: `${shots}/signin-${w}.png` });
+  await p.close();
+}
+
+console.log("Menus (7.8)");
+await Promise.all([375, 1280].map(async (w) => {
+  const p = await open("/settings/menus", w, { isMobile: w < 1000, hasTouch: w < 1000 });
+  const at = (sel) => p.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; });
+  const isOpen = (id) => p.$eval(`#${id}`, (e) => e.open);
+  const seen = (sel) => p.$eval(sel, (e) => { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + 20, r.top + r.height / 2); return e.contains(hit); });
+  const onButton = () => p.evaluate(() => document.activeElement.matches("#top > summary"));
+  await p.click("#top > summary");
+  await p.waitForTimeout(50);
+  let m = await at("#top .menu"), b = await at("#top > summary");
+  check(`${w}px: opens below its button, inside the screen, over a clipping card`, m.t >= b.b && m.l >= 0 && m.r <= w && (await seen("#top-one")), { m, b });
+  await p.keyboard.press("Escape");
+  check(`${w}px: Escape closes it and goes back to the button`, !(await isOpen("top")) && (await onButton()));
+  await p.click("#low > summary");
+  await p.waitForTimeout(50);
+  m = await at("#low .menu"); b = await at("#low > summary");
+  check(`${w}px: near the bottom it opens upwards`, m.b <= b.t && m.t >= 0 && m.l >= 0 && (await seen("#low-one")), { m, b });
+  await p.$eval("#top", (e) => { e.open = true; });
+  await p.waitForTimeout(50);
+  check(`${w}px: one open at a time`, !(await isOpen("low")) && (await isOpen("top")));
+  await p.click("#top-one");
+  check(`${w}px: choosing an item closes it`, !(await isOpen("top")));
+  await p.click("#top > summary");
+  await p.mouse.click(10, 400);
+  check(`${w}px: a tap outside closes it`, !(await isOpen("top")));
+  await p.click("#top > summary");
+  await p.click("#top .danger");
+  const q = await at(".confirm");
+  check(`${w}px: a question from a menu shows on its own, beside the button`, !(await isOpen("top")) && q.l >= 0 && q.r <= w && q.t >= 0 && q.b <= 780 && (await seen(".confirm .btn-danger")), q);
+  check(`${w}px: the yes says what the item said`, (await p.textContent(".confirm .btn-danger")) === "Delete");
+  if (shots) await p.screenshot({ path: `${shots}/menu-confirm-${w}.png` });
+  await p.keyboard.press("Escape");
+  check(`${w}px: Escape puts it away`, !(await p.$(".confirm")) && (await onButton()));
+  await p.click("#low > summary");
+  await p.evaluate(() => scrollTo(0, 60));
+  await p.waitForTimeout(100);
+  m = await at("#low .menu"); b = await at("#low > summary");
+  check(`${w}px: it stays with its button as the page scrolls`, (await isOpen("low")) && Math.min(Math.abs(m.b - b.t), Math.abs(m.t - b.b)) < 12, { m, b });
+  if (shots) await p.screenshot({ path: `${shots}/menu-${w}.png` });
+  await p.evaluate(() => scrollTo(0, 1200));
+  await p.waitForTimeout(100);
+  check(`${w}px: and closes once that's out of sight`, !(await isOpen("low")));
+  await p.evaluate(() => scrollTo(0, 0));
+  await p.click("#plain");
+  check(`${w}px: a plain question isn't red`, (await p.$$(".confirm .btn-danger")).length === 0 && (await p.textContent(".confirm .btn-primary")) === "Restart");
+  await p.keyboard.press("Escape");
+  await p.click("#top > summary");
+  await p.click("#top .danger");
+  await Promise.all([p.waitForURL("**/t/gone"), p.click(".confirm .btn-danger")]);
+  check(`${w}px: yes sends the form`, (await p.textContent("p")) === "Done");
+  await p.close();
+}));
+
+console.log("Small parts (7.2, 7.18)");
+for (const theme of ["dark", "light"]) {
+  const p = await open("/t/small", 375, { isMobile: true, hasTouch: true });
+  await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+  const box = (id) => p.$eval(id, (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height, w: r.width }; });
+  const [a, kv, below] = [await box("#above"), await box("#kv"), await box("#below")];
+  check(`${theme}: names and values keep a stack's gap`, Math.abs(kv.t - a.b - 12) < 1 && Math.abs(below.t - kv.b - 12) < 1, { a, kv, below });
+  const sw = await box("#sw"), bg = () => p.$eval("#sw-in", (e) => getComputedStyle(e).backgroundColor), off = await bg();
+  check(`${theme}: the switch is a thumb tall and fits`, sw.h >= 44 && sw.r <= 375, sw);
+  await p.click("#sw span");
+  check(`${theme}: tapping its words turns it on, and it looks on`, (await p.isChecked("#sw-in")) && (await bg()) !== off, [off, await bg()]);
+  const cut = await p.$eval("#cut", (e) => ({ one: e.offsetHeight < 30, cut: e.scrollWidth > e.clientWidth, right: e.getBoundingClientRect().right }));
+  check(`${theme}: long text is cut to one line`, cut.one && cut.cut && cut.right <= 375, cut);
+  check(`${theme}: code text is monospaced`, /mono/i.test(await p.$eval("#mono", (e) => getComputedStyle(e).fontFamily)));
+  const n = await box(".du-nav-count"), nav = await box("#nav");
+  check(`${theme}: the count sits on its nav item`, n.t >= nav.t && n.b <= nav.b && n.l >= nav.l + nav.w / 2 && n.r <= nav.r && n.h <= 20, { n, nav });
+  check(`${theme}: the file button isn't the browser's own`, (await p.$eval("#file", (e) => getComputedStyle(e, "::file-selector-button").fontFamily === getComputedStyle(e).fontFamily)));
+  if (shots) await p.screenshot({ path: `${shots}/small-${theme}.png` });
   await p.close();
 }
 

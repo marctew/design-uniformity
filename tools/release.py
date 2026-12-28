@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Make a Design Uniformity release, on Marc's PC. Run from anywhere; it works on this folder's git repo.
 
-  python tools/release.py 1.37           prepare, sign, tag v1.37 and push. No app changes yet
+  python tools/release.py 1.37           prepare, sign, tag v1.37 and push. No app changes yet. Said no, or hit the
+                                         wrong key? Run it again
   python tools/release.py next 1.37      try it: point `next` at it, which Docket and Headroom follow
   python tools/release.py check 1.37     are those two healthy on it, and does their sign-in still work?
   python tools/release.py promote 1.37   the same check, then point `stable` at it: the rest take it that night
@@ -125,6 +126,9 @@ def prepare(v: str):
     git("add", "-A")
     (ROOT / MANIFEST).write_text(sums(""), newline="\n")
     git("add", "-A")
+    if not git("diff", "--cached", "--name-only", capture=True).strip():       # run again after a no at the question
+        print(f"v{v} is already prepared.")
+        return
     git("commit", "-q", "-m", f"Prepare v{v}")
 
 

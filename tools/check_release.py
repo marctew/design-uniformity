@@ -111,6 +111,15 @@ def main():
     code, out = release("2.0", say="n\n")
     check("no means no", code and "Not signed" in out and not g("tag", "-l"), out)
     check("and nothing was pushed", at("main") == head)
+    prepared = g("rev-parse", "HEAD")
+    code, out = release("2.0", say=".y\n")
+    check("run again after a no: it asks again, with nothing to prepare",
+          code and "Not signed" in out and "already prepared" in out and "failed" not in out, out)
+    check("and there's no second commit", g("rev-parse", "HEAD") == prepared)
+    edit("css/uniform.css", "\n/* found while reading it */\n")
+    code, out = release("2.0", say="n\n")
+    check("changed something first: it's prepared again", code and "Not signed" in out
+          and g("rev-parse", "HEAD") != prepared and not g("status", "--porcelain"), out)
     code, out = release("sign", "2.0", say="y\n")
     check("signs what was prepared", code == 0 and "Released v2.0" in out, out)
     check("tag and branch pushed", at("v2.0") == at("main") == g("rev-parse", "HEAD"))
