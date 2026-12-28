@@ -2,6 +2,14 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
+## Tollgate (475) added (2026-12-28, on v2.1)
+
+New app, on the LAN only so far.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| Tollgate (475) | 2026-12-28 | v2.1's files, copied (9331bc0 on `claude/steps-1-3`) | New app. `du_lint` 0 problems; `check_api.py` all good on a local demo. `API_PUBLIC=0` also checks where a request came from. | The webhooks card's gap (shared). Pocket ID, a real Docket push and Home Assistant not tried. v2.2 and v2.3 came out during the build, so it's two releases behind. |
+
 ## Pitwall (472) built to the standard (2026-12-24, on v1.35)
 
 New app. Checked by hand and by its tests (900, 137 of which need recordings that aren't in git), on the LAN and through the tunnel from another LXC.
