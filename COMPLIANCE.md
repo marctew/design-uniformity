@@ -2,6 +2,14 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
+## Ransom Note (208) added (2026-12-29, on v2.7)
+
+New app, LAN only. Checked by hand, by its tests and in a browser against a local demo.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| Ransom Note (208) | 2026-12-29 | v2.7, copied in by hand | New app. The shared shell with the sidebar foot and About; both themes; 375px and 1280px, empty states included. `theme_js`, so no inline scripts. Caching as section 12. `ProxyFix` with `x_for=0`. `/healthz`, `scripts/update.sh`, the unit as section 3. Its tests start the real gunicorn and fetch the stylesheets: a mistake there had left every static file a 500, which Flask's test client can't see | The updater, which needs a deploy key that can push; Marc to link Pocket ID; ControlRoom's boot map |
+
 ## Good Shape (207) added (2026-12-29, on v2.6)
 
 New app, on the LAN and through the tunnel. Checked by its tests and `du_lint.py`, and through Cloudflare from another LXC.
