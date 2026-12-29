@@ -51,6 +51,7 @@ const pages = {
   "/settings/theme": cards.theme,
   "/t/gone": css + "<p>Done</p>",
   "/t/small": css + `<main class="main"><div class="card card-pad stack"><div id="above">Above</div><dl class="du-kv" id="kv"><dt>Size</dt><dd>4 GB</dd></dl><div id="below">Below</div><label class="du-switch" id="sw"><input type="checkbox" role="switch" id="sw-in"><span>Send me a message when it finishes, and one more if it's stuck</span></label><input class="input" type="file" id="file" aria-label="File"><p class="du-truncate" id="cut">${PATH}</p><p class="du-mono" id="mono">0O1l</p></div></main><nav class="bottom-nav"><a href="#">Home</a><a href="#" id="nav">Queue<span class="du-nav-count">12</span></a></nav>`,
+  "/t/dates": css + `<main class="main"><div class="card card-pad" style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><input class="input" value="61">${["date", "time", "datetime-local", "month", "week"].map((t) => `<input class="input" type="${t}">`).join("")}</div></main>`,
   "/t/toast": css + '<body><button id="before">x</button><div id="toasts" class="toasts"></div><script type="module">import { toast } from "/js/toast.js"; window.toast = toast;</script></body>',
 };
 const server = http.createServer(async (req, res) => {
@@ -343,6 +344,15 @@ for (const w of [320, 375, 1280]) {
   check(`${w}px: a row's title is cut with …, even as a link`, await p.$eval("a.du-row-title", (e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).display === "block"));
   check(`${w}px: a hidden field doesn't push the first line down`, await p.evaluate(() => getComputedStyle(document.getElementById("second")).marginTop === "12px" && getComputedStyle(document.getElementById("first")).marginTop !== "12px"));
   if (shots) await p.screenshot({ path: `${shots}/long-${w}.png`, fullPage: true });
+  await p.close();
+}
+console.log("Day and time boxes");
+for (const w of [320, 375]) {
+  // An iPhone's own size for these can't be made here: this checks the rules that turn it off.
+  const p = await open("/t/dates", w, { isMobile: true, hasTouch: true });
+  const r = await p.evaluate(() => [...document.querySelectorAll("input")].map((i) => [i.type, getComputedStyle(i).appearance, getComputedStyle(i).minWidth, i.offsetHeight]));
+  check(`${w}px: they keep to their column, and to the height of the rest`, r.slice(1).every(([, look, least, high]) => look === "none" && least === "0px" && Math.abs(high - r[0][3]) <= 1), r);          // Chrome makes a time box 1px taller
+  if (shots) await p.screenshot({ path: `${shots}/dates-${w}.png` });
   await p.close();
 }
 await browser.close();
