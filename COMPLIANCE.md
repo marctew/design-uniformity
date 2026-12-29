@@ -2,6 +2,14 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
+## Good Shape (207) added (2026-12-29, on v2.6)
+
+New app, on the LAN and through the tunnel. Checked by its tests and `du_lint.py`, and through Cloudflare from another LXC.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| Good Shape (207) | 2026-12-29 | v2.6, by the updater (`state_owner = "goodshape"`, signed releases only) | New app. Caching as section 12: through the tunnel static is `no-cache`, pages are `no-store` and `DYNAMIC`. `ProxyFix` with `x_for=0`. `/setup` and API tokens are 403 through the tunnel. Pocket ID (group `household`) linked, and used to sign in from a phone off Wi-Fi. In both shared Cache Rules (section 13). | In PBS job `home-critical` and Control Room since 2026-12-29; first backup not yet confirmed. Password sign-in through the tunnel, a real ntfy push and Home Assistant not tried. |
+
 ## Tollgate (475) added (2026-12-28, on v2.5)
 
 New app, on the LAN and through the tunnel. Checked by hand and by its tests, and through Cloudflare from its own LXC.
