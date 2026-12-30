@@ -73,7 +73,7 @@ Environment=HMM_PORT=8765                 # ordinary settings here
 Environment=PYTHONUNBUFFERED=1            # print() reaches the journal straight away
 EnvironmentFile=/etc/hmm-browser.env      # secrets: chmod 600 root
 WorkingDirectory=/opt/hmm-browser
-ExecStart=/usr/bin/gunicorn --workers 1 --threads 32 --bind 0.0.0.0:8765 --timeout 120 --graceful-timeout 20 --access-logfile - wsgi:app
+ExecStart=/usr/bin/gunicorn --workers 1 --threads 32 --bind 0.0.0.0:8765 --timeout 120 --graceful-timeout 20 --keep-alive 120 --access-logfile - wsgi:app
 Restart=on-failure
 
 [Install]
@@ -88,6 +88,8 @@ WantedBy=multi-user.target
 | Caches | `/var/cache/<app>/` |
 | Design updater state | `/var/lib/<app>/design/` |
 | Logs | the journal: `journalctl -u <service>` |
+
+**`--keep-alive 120`, on every app behind the tunnel.** cloudflared keeps its idle connections to an app for 90 seconds and reuses them. gunicorn's default is to close them after 2, so now and then it closes one just as cloudflared sends a request on it, and that request comes back as a 502. When it's a stylesheet, the page comes up with no CSS and a reload fixes it (Box Office, 30 Dec 2026: 83 failed requests in 30 days, and none on Encore, which already had this). gunicorn has to be the one that waits longer. An idle connection doesn't hold a thread. To check, look for `EOF` or `connection reset by peer` with the app's address in `journalctl -u cloudflared` on LXC 702; a few around a restart are normal.
 
 **Keep tokens out of the access log.** gunicorn's default access line includes the query string and the referrer, and displays send read tokens as `?token=` (`API-STANDARD.md` 3). Add this to `ExecStart`, so the log has the path without the query string and no referrer:
 
