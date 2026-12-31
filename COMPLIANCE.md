@@ -26,6 +26,14 @@ New app. Checked by hand and by its tests (900, 137 of which need recordings tha
 |---|---|---|---|---|
 | Pitwall (472) | 2026-12-24 | v1.35, app v0.1.0 | Design files at the release, on the updater (`state_owner = "pitwall"`). The shared shell with the sidebar foot and About; both themes; 375px (session rows carry the car, result and best lap on extra lines). `/healthz`, `scripts/update.sh`, the unit as section 3. Caching as section 12: through the tunnel static is `no-cache`, pages are `no-store` and `DYNAMIC`, never `HIT`. `ProxyFix` with `x_for=0`; the lockout uses `CF-Connecting-IP` only from `PITWALL_TUNNEL_PEER`. `/setup`, `/ingest` and `/api/v1` are refused through the tunnel, the last two by the tunnel's own rules as well as the app | Marc to link Pocket ID; the ControlRoom boot map; HomeForm's Apps widget |
 
+## Pit Board (471) built to the standard (2026-12-20, on v1.35)
+
+A new app: the iRacing season schedule from its PDF, with a garage of licences and owned cars and tracks (its repo's `docs/PITBOARD-SPEC.md`). Built on Junk Drawer's shell and checked by its tests (158, on the LXC too), at 1360px and 390px, and through the tunnel from HomeForm's LXC.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| Pit Board (471) | 2026-12-20 | v1.35, app v1.0.0 | Design files at the release, on the updater (`state_owner = "pitboard"`; the service runs as `pitboard`). The shared shell with the sidebar foot, More on phones (seven items) and About; both themes; 375px (the filter chips scroll sideways in one row per group). `/healthz`, `scripts/update.sh`, the unit as section 3 with `ProtectSystem=strict`. Caching as section 12: through the tunnel static is `no-cache` and `MISS`, pages and `/healthz` `no-store` and `DYNAMIC`. `ProxyFix` with `x_for=0`; the lockout keyed on `CF-Connecting-IP` only from `PITBOARD_TUNNEL_PEER`, with Junk Drawer's made-up-header tests. `/setup` refused through the tunnel (checked: 403). `safe_next` as Junk Drawer's. Pocket ID client `pitboard` on `household-marc`, the secret sealed across. In both shared Cache Rules; tunnel config v210. | No `/api/v1` yet, so no API tokens card. The sprite has no heart: favourites use `star`. Licence class colours (iRacing's R/D/C/B/A) are on the class letter only, a recorded exception to 3.3's "status colours are for status". Pocket ID has an unused first secret for `pitboard` to delete on the client's page. Marc to set the password, link Pocket ID, add 471 to ControlRoom's boot map and a PBS job, and to HomeForm's Apps widget. |
+
 ## Headroom (203) brought up to the standard (2026-12-19, on v1.35)
 
 Built standalone in Docker on 18 Dec; brought up to `APP-STANDARD.md`, `DESIGN-SPEC.md`, `PWA-ICONS.md` and `API-STANDARD.md` the next day (its repo's `docs/superpowers/specs/2026-12-19-app-standard-compliance-design.md`). Checked by hand and by its tests (227), on the LAN and through the tunnel from another LXC.
