@@ -28,6 +28,13 @@ TOKENS = {
     "r": {"id": 1, "name": "Kitchen", "scope": "read"},
     "w": {"id": 2, "name": "HA", "scope": "write"},
     "a": {"id": 3, "name": "Muddy Paws", "scope": "write", "app": "muddy-paws"},
+    "o": {"id": 4, "name": "Junk Drawer", "scope": "write", "actions": "add_task"},
+    "oa": {"id": 5, "name": "An app's", "scope": "write", "app": "junk-drawer", "actions": ["add_task"]},
+    "none": {"id": 6, "name": "Nothing", "scope": "write", "actions": ""},
+    "in": {"id": 8, "name": "Postroom", "scope": "write", "app": "postroom", "actions": "inbound"},
+    "ina": {"id": 9, "name": "Both", "scope": "write", "app": "postroom", "actions": "add_task,inbound"},
+    "inx": {"id": 10, "name": "No app", "scope": "write", "actions": "inbound"},
+    "wn": {"id": 7, "name": "Whole", "scope": "write", "actions": None},
 }
 now = [1_800_000_000.0]
 
@@ -183,6 +190,99 @@ check("event type filter", not du_api.webhook_matches(["task.due"], None, ev))
 check("source filter keeps its own", du_api.webhook_matches(["task.done"], "muddy-paws", ev))
 check("source filter drops another app's", not du_api.webhook_matches([], "other", ev))
 check("source filter drops events with no source", not du_api.webhook_matches([], "muddy-paws", {"type": "task.done"}))
+
+# a token for some actions only (v2.2)
+from werkzeug.datastructures import MultiDict  # noqa: E402
+
+
+def make_old():
+    """An app with a feed, a display page and an older route that checks scope for itself, as Binge Stats' do."""
+    app, core = make()
+    core.add_feed("today", "Today", 60)
+    core.add_display("card", "Card", ["800x480"])
+    core.add_events(["task.done"])
+
+    @app.get("/api/v1/feeds/today")
+    @du_api.standard("read")
+    def feed():
+        return jsonify(items=[])
+
+    @app.post("/api/v1/items")
+    def older():
+        return jsonify(ok=du_api.identity().scope == "write")
+
+    @app.get("/display/card")
+    @du_api.display
+    def card():
+        return "<p>card</p>"
+    return app, core
+
+
+oapp, ocore = make_old()
+o = oapp.test_client()
+act = lambda name, t: o.post("/api/v1/actions/" + name, headers=H(t))  # noqa: E731
+check("it can use the action it's for", act("add_task", "o").status_code == 200)
+r = act("notify", "o")
+check("and no other", r.status_code == 403 and r.json["code"] == "forbidden" and "add_task" in r.json["error"], r.data)
+check("nor one that only starts the same", act("add_task2", "o").status_code == 403)
+check("nor by going round the houses", all(o.post(p, headers=H("o")).status_code in (403, 404, 308) for p in (
+    "/api/v1/actions/add_task/../notify", "/api/v1/actions/add_task%2F..%2Fnotify", "/api/v1/actions//notify", "/api/v1/actions/")))
+check("nor read a feed", o.get("/api/v1/feeds/today", headers=H("o")).status_code == 403)
+check("nor use an older route that checks scope itself", o.post("/api/v1/items", headers=H("o")).status_code == 403)
+check("nor see a display page", o.get("/display/card", headers=H("o")).status_code == 403)
+check("nor keep items here, even as an app's token", o.put("/api/v1/inbound/items/x", headers=H("oa")).status_code == 403)
+check("it's still refused in the URL", o.post("/api/v1/actions/add_task?token=o").status_code == 400)
+m = o.get("/api/v1/meta", headers=H("o"))
+check("meta says what it can do, and nothing else", m.status_code == 200 and [a["name"] for a in m.json["actions"]] == ["add_task"]
+      and not (m.json["feeds"] or m.json["displays"] or m.json["events"]) and "inbound" not in m.json, m.data)
+check("an empty list allows nothing", act("add_task", "none").status_code == 403)
+check("no list, or None, is a whole write token", act("notify", "w").status_code == 200 and act("notify", "wn").status_code == 200
+      and o.post("/api/v1/items", headers=H("wn")).status_code == 200)
+m = o.get("/api/v1/meta", headers=H("w")).json
+check("and its meta is whole", len(m["actions"]) == 2 and m["feeds"] and m["displays"] and "inbound" in m, m)
+form = lambda **kw: ocore.token_access(MultiDict([(k, x) for k, v in kw.items() for x in (v if isinstance(v, list) else [v])]))  # noqa: E731
+check("the form: read, write, and anything else is read", [form(scope="read"), form(scope="write"), form(), form(scope="admin")]
+      == [("read", None), ("write", None), ("read", None), ("read", None)])
+check("the form: some actions, in the app's own order", form(scope="actions", actions=["notify", "add_task"]) == ("write", "add_task,notify"))
+check("the form: ticks are ignored unless that's the access picked", form(scope="write", actions=["notify"]) == ("write", None))
+for bad in ({"scope": "actions"}, {"scope": "actions", "actions": ["add_task", "wipe"]}):
+    try:
+        got = form(**bad)
+        check(f"the form refuses {bad}", False, got)
+    except ValueError as e:
+        check(f"the form refuses {bad}", str(e).endswith("."))
+
+# a token that can only keep its own items here (v2.6)
+app, core = make_old()
+c = app.test_client()
+put = lambda t: c.put("/api/v1/inbound/items/x", headers=H(t)).status_code  # noqa: E731
+check("an inbound token keeps its items here", put("in") == 200)
+others = [c.post("/api/v1/actions/add_task", headers=H("in")).status_code, c.get("/api/v1/feeds/today", headers=H("in")).status_code,
+          c.post("/api/v1/items", headers=H("in")).status_code, c.get("/display/card", headers=H("in")).status_code,
+          c.get("/api/v1/inboundish", headers=H("in")).status_code]
+check("and does nothing else", others == [403] * 5, others)
+check("one that has an action as well does both", put("ina") == 200 and c.post("/api/v1/actions/add_task", headers=H("ina")).status_code == 200)
+check("without an app it can't", put("inx") == 403)
+check("a token for an action alone can't", put("oa") == 403)
+m = c.get("/api/v1/meta", headers=H("in")).json
+check("meta tells it about inbound, and no actions", "inbound" in m and not m["actions"] and not m["feeds"], m)
+m = c.get("/api/v1/meta", headers=H("o")).json
+check("and doesn't tell a token that can't use it", "inbound" not in m, m)
+form = lambda **kw: core.token_access(MultiDict([(k, x) for k, v in kw.items() for x in (v if isinstance(v, list) else [v])]))  # noqa: E731
+check("the form: inbound, for an app", form(scope="actions", actions=["inbound"], app="postroom") == ("write", "inbound"))
+check("the form: with an action too", form(scope="actions", actions=["inbound", "add_task"], app="postroom") == ("write", "add_task,inbound"))
+plain = make(inbound=False)[1]
+for who, bad in ((core, {"scope": "actions", "actions": "inbound"}), (core, {"scope": "actions", "actions": "inbound", "app": " "}),
+                 (plain, {"scope": "actions", "actions": "inbound", "app": "postroom"})):
+    try:
+        check(f"the form refuses {bad}", False, who.token_access(MultiDict(bad)))
+    except ValueError as e:
+        check(f"the form refuses {bad}" + ("" if who is core else " where nothing's kept"), str(e).endswith("."))
+try:
+    core.add_action("inbound", "Clash", {})
+    check("no action can be called inbound", False)
+except ValueError:
+    check("no action can be called inbound", True)
 
 # caching (v1.20): nothing the API answers may be kept by a shared cache
 check("an error is no-store", "no-store" in (c.put("/api/v1/inbound/items/x").headers.get("Cache-Control") or ""))

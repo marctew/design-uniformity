@@ -1,3 +1,11 @@
-{#- Returned by an htmx action into #toasts (hx-target="#toasts" hx-swap="beforeend"). kind: ok | error -#}
-<div class="toast {{ 'error' if kind == 'error' }}" x-data="{ show: true }" x-show="show" x-transition.opacity
-     x-init="setTimeout(() => { show = false; setTimeout(() => $el.remove(), 300) }, 4500)">{{ message }}</div>
+{#- Returned by an htmx action into #toasts (hx-target="#toasts" hx-swap="beforeend"). kind: ok | error.
+    undo_url: adds Undo, which POSTs there and shows the toast it gets back. Only where the server can really put it back
+    (DESIGN-SPEC 7.10). It stays 10 seconds instead of 4.5, and as long as the pointer or the keyboard is on it. -#}
+{% if undo_url is defined and undo_url %}<div class="toast du-toast" x-data="{ show: true, held: 0, timer: 0,
+       start() { clearTimeout(this.timer); if (!this.held) this.timer = setTimeout(() => this.close(), 10000) },
+       close() { this.show = false; setTimeout(() => this.$root.remove(), 300) } }" x-show="show" x-transition.opacity x-init="start()"
+     @pointerenter="held++; clearTimeout(timer)" @pointerleave="held--; start()" @focusin="held++; clearTimeout(timer)" @focusout="held--; start()">
+  <span>{{ message }}</span>
+  <button type="button" class="du-toast-action" hx-post="{{ undo_url }}" hx-target="#toasts" hx-swap="beforeend" @htmx:after-request="$event.detail.successful && close()">Undo</button>
+</div>{% else %}<div class="toast {{ 'error' if kind == 'error' }}" x-data="{ show: true }" x-show="show" x-transition.opacity
+     x-init="setTimeout(() => { show = false; setTimeout(() => $el.remove(), 300) }, 4500)">{{ message }}</div>{% endif %}

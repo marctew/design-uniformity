@@ -34,12 +34,16 @@ Start the app's `input.css` with `css/tailwind-components.css`.
 
 ## Keeping apps up to date
 
-This folder is the repo `github.com/marctew/design-uniformity`. Apps follow its `stable` tag:
+This folder is the repo `github.com/marctew/design-uniformity`. Apps follow its `stable` tag, except
+Docket and Headroom, which follow `next` and so go first. On Marc's PC, which has the signing key:
 
 ```
-python tools/release.py 1.1           # tag v1.1 (no app changes yet)
-python tools/release.py promote 1.1   # point stable at it: apps update tonight, or on Check now
+python tools/release.py 1.37           # prepare, sign and tag v1.37 (no app changes yet)
+python tools/release.py next 1.37      # Docket and Headroom take it tonight, or on Check now
+python tools/release.py promote 1.37   # checks those two, then everything else takes it
 ```
+
+Every push runs the checks in `tools/check_*` (`.github/workflows/checks.yml`).
 
 On an app's host: write `/etc/design-uniformity/<app>.toml` (example in `DESIGN-SPEC.md` 18.1), then
 `sudo python3 tools/du_sync.py install /etc/design-uniformity/<app>.toml`. In a Flask app:
@@ -66,14 +70,21 @@ templates/macros/ui.html       Jinja components
 templates/partials/            theme head, theme switch, toast, design card, sidebar toggle and footer, About page,
                                API tokens and Webhooks cards for Settings
 templates/display/base.html    the display page shell (API-STANDARD 9)
-js/icons.js, toast.js, chart-palette.js, design-card.js, confirm.js (inline confirm for plain forms),
+js/icons.js, toast.js, chart-palette.js, design-card.js, theme.js (the theme with no inline script), confirm.js (inline confirm for plain forms, and Copy buttons),
                                sidebar.js (the sidebar's Collapse button, 6.1),
                                fit-screen.js (full-height pages on phones, PWA-ICONS 3.1),
                                scroll-fade.js (fades a sideways row's edge, 7.17)
 brand/                         each app's icon, the app-icon template, teal example
 tools/                         du_sync.py (updater), du_flask.py (Settings card API, versioned static links), du_api.py (the outside API), du_auth.py (sign in with Pocket ID),
+                               du_web.py (lockout, CSRF, safe next= and security headers; check_du_web.py checks it),
+                               du_notify.py (pushes through ntfy), du_mqtt.py (Home Assistant over MQTT); check_du_notify.py and
+                               check_du_mqtt.py check them, the second against a real broker,
                                pocketid_app.py (an app's client and group in Pocket ID, run on 707), pocketid_inbox.py (receives its
                                secret on the app's LXC), check_pocketid_app.py,
                                check_api.py (checks an app against API-STANDARD), check_du_api.py (checks du_api.py
-                               itself), release.py, check_du_sync.py
+                               itself), check_css.py (contrast, and the two CSS files against each other; css_known.json
+                               is what fails today), release.py and try_first.json (the apps that go first),
+                               du_lint.py (checks an app's code and pages against all this),
+                               check_du_sync.py, check_release.py, check_du_lint.py, check_du_auth.py,
+                               check_parts.mjs (the parts in a real browser)
 ```

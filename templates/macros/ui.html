@@ -36,7 +36,7 @@
 {#- items: [(href, label, active)] -#}
 {% macro tabs(items) -%}
 <div class="scroll-x" style="margin-bottom:24px"><div class="tabs">
-  {% for href, label, active in items %}<a href="{{ href }}" class="{{ 'active' if active }}">{{ label }}</a>{% endfor %}
+  {% for href, label, active in items %}<a href="{{ href }}" class="{{ 'active' if active }}"{% if active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </div></div>
 {%- endmacro %}
 
@@ -52,6 +52,26 @@
 <div class="banner banner-{{ tone }}">{{ icon('alert' if tone != 'success' else 'check-circle') }}
   <div><strong>{{ title }}</strong>{% if body %}<div class="muted">{{ body }}</div>{% endif %}</div>
 </div>
+{%- endmacro %}
+
+{#- What needs you, first on the page (spec 6). tone: warning | danger | success | quiet. Its button goes in the call block. -#}
+{% macro needs(title, body=None, tone='warning', glyph=None) -%}
+<div class="du-needs{{ ' du-needs-' ~ tone if tone != 'warning' }}">{{ icon(glyph or {'quiet': 'info', 'success': 'check-circle'}.get(tone, 'alert')) }}
+  <div class="du-needs-text"><strong>{{ title }}</strong>{% if body %}<div class="muted">{{ body }}</div>{% endif %}</div>
+  {% if caller %}{{ caller() }}{% endif %}
+</div>
+{%- endmacro %}
+
+{#- Filters. items: [(href, label, count, active)]; count None shows none. -#}
+{% macro chips(items, label='Filter') -%}
+<nav class="du-chips scroll-fade" aria-label="{{ label }}">
+  {% for href, text, count, active in items %}<a class="du-chip" href="{{ href }}"{% if active %} aria-current="true"{% endif %}>{{ text }}{% if count is not none %} <b>{{ count }}</b>{% endif %}</a>{% endfor %}
+</nav>
+{%- endmacro %}
+
+{#- Names and values. items: [(name, value)]; a missing value shows as –. -#}
+{% macro kv(items) -%}
+<dl class="du-kv">{% for name, value in items %}<dt>{{ name }}</dt><dd>{{ '–' if value is none or value == '' else value }}</dd>{% endfor %}</dl>
 {%- endmacro %}
 
 {#- A ⋮ menu. items: [(label, glyph, attrs)] where attrs is a string of HTML attributes (href, data-*, hx-*). -#}

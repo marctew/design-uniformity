@@ -13,6 +13,7 @@
   <link rel="icon" href="{{ url_for('static', filename='img/icon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <script src="{{ url_for('static', filename='design/sidebar.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='design/confirm.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -31,7 +32,7 @@
   </aside>
 
   <header class="topbar">
-    <a href="/" class="brand" style="margin:0;padding:0;font-size:16px"><img src="{{ url_for('static', filename='img/icon.svg') }}" alt="" style="width:28px;height:28px"><span>{{ app_first }} <span class="brand-gradient">{{ app_second }}</span></span></a>
+    <a href="/" class="brand topbar-brand"><img src="{{ url_for('static', filename='img/icon.svg') }}" alt=""><span>{{ app_first }} <span class="brand-gradient">{{ app_second }}</span></span></a>
     {% block topbar_action %}{% endblock %}
   </header>
 
@@ -47,7 +48,7 @@
     <a href="{{ url_for(ep) }}" class="{{ 'active' if request.endpoint in eps }}">{{ icon(glyph, 'icon h-5 w-5') }}{{ label }}</a>
     {% endfor %}
     {% if not fits %}{% set rest = nav[4:] %}
-    <details class="menu-wrap nav-more">
+    <details class="menu-wrap nav-more" data-du-menu>
       <summary class="{% for ep, label, glyph, eps in rest if request.endpoint in eps %}active{% endfor %}">{{ icon('more', 'icon h-5 w-5') }}More</summary>
       <div class="menu">
         {% for ep, label, glyph, eps in rest %}
@@ -58,18 +59,7 @@
     {% endif %}
   </nav>
 </div>
-<div id="toasts" class="toasts"></div>
-{% if not fits %}
-<script>
-  // More closes on a tap outside it, or Escape.
-  (() => {
-    const more = document.querySelector(".nav-more");
-    if (!more) return;
-    document.addEventListener("click", (e) => { if (more.open && !more.contains(e.target)) more.open = false; });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") more.open = false; });
-  })();
-</script>
-{% endif %}
+<div id="toasts" class="toasts" aria-live="polite"></div>
 {% block scripts %}{% endblock %}
 </body>
 </html>

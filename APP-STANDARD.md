@@ -35,6 +35,9 @@ How Marc's homelab apps are built, so every app is put together, run and updated
     auth.py              the login check and the login, logout and password routes
     <area>.py            one module per area of the app, each adding its own routes
     du_flask.py          copied in by the design updater; never edit it here (it also versions static links, 12)
+    du_web.py            the same: the client's address, lockout, CSRF, next= and security headers (4)
+    du_notify.py         the same, for an app that sends pushes (15)
+    du_mqtt.py           the same, for an app that shows in Home Assistant (16)
     templates/           base.html plus one .html per page
     static/
       <app>.css          the app's own styles, on top of the design system
@@ -52,6 +55,7 @@ How Marc's homelab apps are built, so every app is put together, run and updated
 - **Modules import downwards** (`config` → `web` → shared logic → pages) and never in a loop. A module that needs something from a "higher" one means that something belongs lower.
 - **One way to make the app per app.** Either one module-level `app` with plain endpoint names (The Back Room), or a `create_app()` factory with a blueprint per module (Vital Signs, whose tests build a fresh app each time). Don't convert one to the other.
 - **A repo with more than one program** names each package after its program (Vital Signs has `server/` and `agent/`), and `wsgi.py` serves the web one.
+- **Scripts:** a script a page loads is never imported by another. Its `?v=` address and the plain one count as two modules, so it runs twice and every press counts twice. What scripts share goes in `static/lib.js`, which only defines things and which no page loads. If it has to stay in the page's script, load that one by its plain address, `url_for("static", filename="app.js", v=none)`, in every template: it's then the same module as the import, and `no-cache` (12) keeps it fresh.
 - **Templates are `.html` files**, so Jinja autoescapes them. Never `render_template_string` or a `DictLoader`.
 
 ## 3. Running
@@ -69,7 +73,7 @@ Environment=HMM_PORT=8765                 # ordinary settings here
 Environment=PYTHONUNBUFFERED=1            # print() reaches the journal straight away
 EnvironmentFile=/etc/hmm-browser.env      # secrets: chmod 600 root
 WorkingDirectory=/opt/hmm-browser
-ExecStart=/usr/bin/gunicorn --workers 1 --threads 32 --bind 0.0.0.0:8765 --timeout 120 --graceful-timeout 20 --access-logfile - wsgi:app
+ExecStart=/usr/bin/gunicorn --workers 1 --threads 32 --bind 0.0.0.0:8765 --timeout 120 --graceful-timeout 20 --keep-alive 120 --access-logfile - wsgi:app
 Restart=on-failure
 
 [Install]
@@ -84,6 +88,8 @@ WantedBy=multi-user.target
 | Caches | `/var/cache/<app>/` |
 | Design updater state | `/var/lib/<app>/design/` |
 | Logs | the journal: `journalctl -u <service>` |
+
+**`--keep-alive 120`, on every app behind the tunnel.** cloudflared keeps its idle connections to an app for 90 seconds and reuses them. gunicorn's default is to close them after 2, so now and then it closes one just as cloudflared sends a request on it, and that request comes back as a 502. When it's a stylesheet, the page comes up with no CSS and a reload fixes it (Box Office, 30 Dec 2026: 83 failed requests in 30 days, and none on Encore, which already had this). gunicorn has to be the one that waits longer. An idle connection doesn't hold a thread. To check, look for `EOF` or `connection reset by peer` with the app's address in `journalctl -u cloudflared` on LXC 702; a few around a restart are normal.
 
 **Keep tokens out of the access log.** gunicorn's default access line includes the query string and the referrer, and displays send read tokens as `?token=` (`API-STANDARD.md` 3). Add this to `ExecStart`, so the log has the path without the query string and no referrer:
 
@@ -109,6 +115,9 @@ New apps use one name for the folder, service and env file. Older apps keep the 
 - **Feedback:** toasts (`toast.js`) for results, inline confirm popovers (`DESIGN-SPEC.md` 7.10) for anything destructive. Never `alert()` or `window.confirm()`.
 - **Behind a proxy:** `ProxyFix(app.wsgi_app, x_for=0, x_proto=1, x_host=1)`, so links are right through h2s or Tailscale. Always write `x_for=0`: ProxyFix defaults to `x_for=1`, which makes `request.remote_addr` whatever `X-Forwarded-For` the client sends, so anyone could dodge the login lockout or pass the home-network check on `/setup` (section 9); nothing in front of our apps sets that header reliably.
 - **The client's address, for every lockout** (the login lockout here and in section 9, ingest tokens in section 10, `du_api`'s bad-token lockout): behind the tunnel, trust `CF-Connecting-IP` only when `remote_addr` is the connector (`<APP>_TUNNEL_PEER`, default 192.168.4.122); otherwise use `remote_addr`. Every tunnel request comes from cloudflared, so keyed on `remote_addr` alone one stranger would lock out every tunnel visitor; but trusted from anywhere, a LAN client sends a new made-up header with each try and gets a fresh counter every time. Cloudflare overwrites the header, so from the connector it can't be faked. A test sends a different `CF-Connecting-IP` with each bad try from a LAN address and is still locked out, and one from the connector is keyed on the header; another sends a different `X-Forwarded-For` with each try, and `X-Forwarded-For: 192.168.4.122` with a `CF-Connecting-IP`, from a LAN address, and is still locked out (the `x_for=0` above). One setting for every lockout: pass the app's own to `du_api` too, `init_api(..., tunnel_peer=<the app's TUNNEL_PEER>)`, or `du_api` reads `DU_TUNNEL_PEER` and moving the connector means changing two. A check that only *refuses* a request carrying the header (the home-network check on `/setup`, section 9) stays as it is: faking the header only shuts the faker out. An ASGI server (uvicorn, an MCP endpoint) compares the real socket peer: `proxy_headers=True` with `forwarded_allow_ips` rewrites `scope["client"]` from `X-Forwarded-For` before the app sees it, so run uvicorn with `proxy_headers=False` and put `ProxyHeadersMiddleware` inside the lockout (FileBox's and Docket's MCP servers).
+- **The code for all of this is `du_web.py`** (from DU 2.1), copied in by the updater: `client_addr`, `Lockout`, `csrf_token` and `csrf_ok`, `safe_next`, `from_outside` (the home-network check on `/setup`) and `security_headers`. Its docstring shows how to use it. A new app uses it from the start; an older one moves over when it's next worked on, **deleting its own versions in the same change**. The app keeps its passwords, users, sessions and pages. **Without Flask** (v2.6): `real_addr`, `outside`, `Lockout`, `too_many`, `same_token`, `safe_next` and `headers` take plain values, and the file imports with Flask not installed. Three exceptions stay in the app: Steve counts the peer as well as the header, Claude Watch refuses the tunnel altogether, and Vital Signs has a list of what the tunnel may reach.
+- **Security headers:** every response has a `Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy` and, unless it's meant to be framed, `X-Frame-Options`. `du_web.security_headers(app, "<APP>", extra={...})` sends them and adds Pocket ID to `form-action` (section 14); `extra` is for maps, video and inline-script hashes. A page that sets its own keeps it.
+- **A sign-in test:** the login page loads, a wrong password is refused, the right one gets in, a form without its token is refused, and the sixth wrong one is locked out. The updater's `/healthz` check can't see a broken login.
 - **Caching:** pages are `no-store`, static files `no-cache`, and every static link carries `?v=` (section 12). On the Cloudflare tunnel, the app's hostname also needs the zone rules in section 13.
 
 ## 5. Git
@@ -149,6 +158,7 @@ health = "http://127.0.0.1:8765/healthz"
 "js/design-card.js" = "backroom/static/design/design-card.js"
 "js/toast.js" = "backroom/static/design/toast.js"
 "tools/du_flask.py" = "backroom/du_flask.py"
+"tools/du_web.py" = "backroom/du_web.py"
 "DESIGN-SPEC.md" = "docs/design/DESIGN-SPEC.md"
 "APP-STANDARD.md" = "docs/design/APP-STANDARD.md"
 "PWA-ICONS.md" = "docs/design/PWA-ICONS.md"
@@ -182,6 +192,7 @@ One app at a time, each in its own commit:
 | Junk Drawer | Built to the standard 2026-12-08 (v1.0.0) on LXC 465: a shared clipboard between the iPhone and Windows, Files and tools fuchsia. Single password with Pocket ID (section 14), device tokens (section 10) for the iOS Shortcut and the Windows agent, live updates by SSE. No venv: everything is from apt (Ubuntu 24.04 for `python3-authlib` 1.3). |
 | Headroom | Done 2026-12-19 (v2.0.0): Docker to systemd on LXC 203, restructured into the section 2 layout, restyled in Media violet, single password with Pocket ID (section 14, `household-marc`), `/api/v1` on `du_api.py` with `hr_` tokens, LAN only (`HEADROOM_API_PUBLIC=0`). No venv: everything is from apt. A pinned BtbN ffmpeg (a month-end build, which BtbN keeps for two years) in `/opt/headroom-bin`. **The first app whose service isn't root:** it runs as `headroom` with `ProtectSystem=strict` and `ReadOnlyPaths=/mnt/unraid`, which is all that keeps it off the media share (mounted read-write in the LXC), so its updater config needs `state_owner = "headroom"` (`DESIGN-SPEC.md` 18.1) or the Design system card can't write its flags. The Docker set-up stays as the way back until 2026-12-26 |
 | Pit Board | Built to the standard 2026-12-20 (v1.0.0) on LXC 471: the iRacing schedule from iRacing's season PDF (`pdftotext` from apt), against Marc's licences and owned cars and tracks, Media violet. Junk Drawer's single-password shell with Pocket ID (section 14, `household-marc`). No venv: everything is from apt. Runs as its own `pitboard` user with `ProtectSystem=strict` and `ReadWritePaths` for its data and cache only, so its updater config has `state_owner = "pitboard"`. No `/api/v1` yet (planned LAN only, for Home Assistant and an `.ics` feed) |
+| Pitwall | Built to the standard 2026-12-24 (v0.1.0) on LXC 472: iRacing race replays, laps, corners and debriefs, Media violet. Single password with Pocket ID (section 14, `household-marc`), device tokens (section 10) for the gaming PC's uploads, `/api/v1` on `du_api.py`, LAN only. No venv: everything is from apt. The package is `server/`, because the same repo holds the PC's half (`agent/`) and the engine both use. Runs as `pitwall` with `ProtectSystem=strict`, so its updater config needs `state_owner`. Each recording is worked out in a process of its own, one at a time, so its memory (up to 950 MB) is given back. |
 
 Every app above except claude-ops is on the design updater (DoorMan's is installed; its first run waits on a deploy key that can push).
 
@@ -194,7 +205,7 @@ Section 4 assumes one password for the app. When each person needs their own log
 - **The session holds `uid` and `gen`.** `current_user()` loads the row once per request and only accepts it while `gen` matches. A password change, a reset by an admin or a removal does `gen = gen + 1`, which signs that person out everywhere; the person changing their own password is signed straight back in, so only their other sessions go. Everyone else stays signed in.
 - **First run:** until the first admin exists, every page goes to `/setup`, and `/api/*` answers `503` saying so. `/setup` makes the first admin, and only works from the home network: a request carrying `CF-Connecting-IP` (or `CF-Ray`) came through the tunnel and gets `403`, as does any address that isn't private. Once anyone exists, `/setup` redirects to the login. Check again inside the insert's transaction, so two people can't both finish setup.
 - **Removing someone** is soft: set `removed_at`, set `pw_hash` to `'!'`, bump `gen`, and rename the username to `<username>#removed-<id>` so it's free for someone new. Their rows elsewhere keep pointing at them, so history still shows their name. Their device tokens (section 10) stop working in the same transaction. Every query for current people says `removed_at IS NULL`.
-- **Lockout, by address and by username:** 5 wrong passwords in 15 minutes from one address, or for one username, locks that key out for 15 minutes, counted in memory (one worker, section 1). A failed login waits a second before answering. The address is `CF-Connecting-IP` when the request came from the tunnel's connector, otherwise the remote address (section 4).
+- **Lockout, by address and by username:** 5 wrong passwords in 15 minutes from one address, or for one username, locks that key out for 15 minutes, counted in memory (one worker, section 1). A failed login waits a second before answering. `du_web.Lockout` does this (`attempt(addr, username)`), counting each check when it starts so guesses sent all at once can't get past it. The address is `CF-Connecting-IP` when the request came from the tunnel's connector, otherwise the remote address (section 4).
 - **Passwords:** at least 10 characters when the app can be reached from the internet, with no leading or trailing space. Say why in the error.
 - **CSRF:** every `POST`, `PUT`, `PATCH` and `DELETE` carries the session's token, as a `csrf_token` form field or an `X-CSRF-Token` header, checked in the same `before_request` as the login. An expired form flashes "That form had expired, so nothing was changed. Try again."
 - **Per-person colours:** each person gets a `colour_slot`, the first chart palette slot nobody current has (`DESIGN-SPEC.md` 11), so they're the same colour on every chart and map.
@@ -397,3 +408,26 @@ No users table: the linked subjects are a list, anyone listed is signed in as th
 - [ ] Restart the app.
 - [ ] Check: link, sign out (Pocket ID's "sign out?" and back), sign in with Pocket ID, on the PC and in the iPhone's home screen app off Wi-Fi.
 - [ ] A row in `COMPLIANCE.md`.
+
+## 15. Pushes to a phone
+
+Through the self-hosted ntfy, with **`du_notify.py`** (from DU 2.4), copied in by the updater. Its docstring shows how to use it. A new app uses it from the start; an older one moves over when it's next worked on, **deleting its own sender in the same change**.
+
+- **The module sends** and says what happened: `sent.error` is a sentence for Settings, and `sent.temporary` says whether trying again could help. It never raises for a push that didn't go, never follows a redirect, and never puts the token in an error or the log.
+- **The app keeps** what to send, when, how often, the wording, and any history. Each kind of push has its own switch in Settings, and one that would repeat is sent once until it's put right.
+- **Each app has its own topic and its own write-only token**, kept as in section 11.
+- **`press()` buttons need a single-use token in their address:** anyone holding the push can use it, with no login.
+- **Links use the app's public address** if it has one, or the push only opens at home.
+- **Settings has a Test button** that sends a real push and shows `sent.error`.
+
+## 16. Showing in Home Assistant
+
+Over MQTT discovery, with **`du_mqtt.py`** (from DU 2.4) and `paho-mqtt` (1.6 from Ubuntu, or 2.x). The app says what Home Assistant should see and what a command does. The module keeps the connection, sends what has changed, clears entities that go, and marks the app unavailable when it stops.
+
+- **Never change a live entity's `unique_id` or topics:** its history, dashboards and automations come loose. When an older app moves to the module, a test holds its discovery to exactly what it was.
+- **`default_entity_id`, not `object_id`**, which Home Assistant no longer reads. It only matters when an entity is first added.
+- **Commands kept by the broker are ignored**, or they'd run again at every reconnect. An automation that publishes to an app must not set `retain`.
+- **What a command may do** is the app's to decide, and anything that loosens a safety limit stays on the app's own page. claude-ops can be switched off from Home Assistant, not on.
+- **Pass `known`** if entities come and go (a job, a screen, a person), so one deleted while the app was stopped still leaves Home Assistant.
+- **Settings shows `bridge.status`** and has a Test button (`try_broker`). The broker's password is kept as in section 11.
+- **Exception:** Open House is written with asyncio, so it keeps its own client.

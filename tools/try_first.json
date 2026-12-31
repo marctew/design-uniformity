@@ -1,0 +1,28 @@
+[
+  {
+    "name": "Docket",
+    "url": "http://192.168.4.75:8790",
+    "files": {
+      "css/uniform.css": "/static/design/uniform.css",
+      "css/accents.css": "/static/design/accents.css",
+      "glyphs/icons.svg": "/static/design/icons.svg",
+      "js/design-card.js": "/static/design/design-card.js",
+      "js/toast.js": "/static/design/toast.js",
+      "js/confirm.js": "/static/design/confirm.js",
+      "js/sidebar.js": "/static/design/sidebar.js"
+    }
+  },
+  {
+    "name": "Headroom",
+    "url": "http://192.168.4.134:8080",
+    "files": {
+      "css/uniform.css": "/static/design/uniform.css",
+      "css/accents.css": "/static/design/accents.css",
+      "glyphs/icons.svg": "/static/design/icons.svg",
+      "js/design-card.js": "/static/design/design-card.js",
+      "js/toast.js": "/static/design/toast.js",
+      "js/confirm.js": "/static/design/confirm.js",
+      "js/sidebar.js": "/static/design/sidebar.js"
+    }
+  }
+]

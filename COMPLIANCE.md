@@ -2,6 +2,30 @@
 
 Each app checked by hand against `DESIGN-SPEC.md` and `APP-STANDARD.md` after a release. The checks: design files at the release, no local stand-ins for shared rules, the shell with the sidebar foot and About, glyph sizes, banners and empty states, both themes, 375px, `/healthz`, `scripts/update.sh`, the caching headers in APP-STANDARD 12, and `ProxyFix` with `x_for=0` (APP-STANDARD 4).
 
+## Good Shape (207) added (2026-12-29, on v2.6)
+
+New app, on the LAN and through the tunnel. Checked by its tests and `du_lint.py`, and through Cloudflare from another LXC.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| Good Shape (207) | 2026-12-29 | v2.6, by the updater (`state_owner = "goodshape"`, signed releases only) | New app. Caching as section 12: through the tunnel static is `no-cache`, pages are `no-store` and `DYNAMIC`. `ProxyFix` with `x_for=0`. `/setup` and API tokens are 403 through the tunnel. Pocket ID (group `household`) linked, and used to sign in from a phone off Wi-Fi. In both shared Cache Rules (section 13). | In PBS job `home-critical` and Control Room since 2026-12-29; first backup not yet confirmed. Password sign-in through the tunnel, a real ntfy push and Home Assistant not tried. |
+
+## Tollgate (475) added (2026-12-28, on v2.5)
+
+New app, on the LAN and through the tunnel. Checked by hand and by its tests, and through Cloudflare from its own LXC.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| Tollgate (475) | 2026-12-28 | v2.5, by the updater (`state_owner = "tollgate"`, signed releases only) | New app. `check_api.py` all good on a local demo. Caching as section 12: through the tunnel static is `no-cache`, pages are `no-store` and `DYNAMIC`, never `HIT`. `ProxyFix` with `x_for=0`; made-up `X-Forwarded-For` and `CF_Connecting_IP` don't get round the lockout. `API_PUBLIC=0`, so `/api/v1/` is 403 through the tunnel, and it also checks where a request came from. Pocket ID linked and used from a phone. A real Docket push. In both shared Cache Rules (section 13). | The webhooks card's gap (shared). Home Assistant not tried. |
+
+## Pitwall (472) built to the standard (2026-12-24, on v1.35)
+
+New app. Checked by hand and by its tests (900, 137 of which need recordings that aren't in git), on the LAN and through the tunnel from another LXC.
+
+| App | Date | Release | Fixed | Left |
+|---|---|---|---|---|
+| Pitwall (472) | 2026-12-24 | v1.35, app v0.1.0 | Design files at the release, on the updater (`state_owner = "pitwall"`). The shared shell with the sidebar foot and About; both themes; 375px (session rows carry the car, result and best lap on extra lines). `/healthz`, `scripts/update.sh`, the unit as section 3. Caching as section 12: through the tunnel static is `no-cache`, pages are `no-store` and `DYNAMIC`, never `HIT`. `ProxyFix` with `x_for=0`; the lockout uses `CF-Connecting-IP` only from `PITWALL_TUNNEL_PEER`. `/setup`, `/ingest` and `/api/v1` are refused through the tunnel, the last two by the tunnel's own rules as well as the app | Marc to link Pocket ID; the ControlRoom boot map; HomeForm's Apps widget |
+
 ## Pit Board (471) built to the standard (2026-12-20, on v1.35)
 
 A new app: the iRacing season schedule from its PDF, with a garage of licences and owned cars and tracks (its repo's `docs/PITBOARD-SPEC.md`). Built on Junk Drawer's shell and checked by its tests (158, on the LXC too), at 1360px and 390px, and through the tunnel from HomeForm's LXC.

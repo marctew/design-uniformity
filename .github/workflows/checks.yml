@@ -1,0 +1,69 @@
+# Every check in tools/, on every push. The apps aren't checked here: this repo and its logs are public, and
+# du_lint.py's results aren't for the public.
+name: Checks
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: CSS
+            run: python tools/check_css.py
+          - name: Updater
+            run: sudo env DU_TEST_USER=runner "$(which python)" tools/check_du_sync.py
+          - name: Release tool
+            run: sudo env "PATH=$PATH" "$(which python)" tools/check_release.py
+          - name: Lint
+            run: python tools/check_du_lint.py
+            browser: true
+          - name: Parts in a browser
+            run: node tools/check_parts.mjs
+            browser: true
+          - name: Sign-in
+            run: python tools/check_du_auth.py
+          - name: Sign-in safety
+            run: python tools/check_du_web.py
+          - name: Pushes
+            run: python tools/check_du_notify.py
+          - name: Home Assistant, paho 1.6
+            run: python tools/check_du_mqtt.py
+            paho: "==1.6.1"
+          - name: Home Assistant, paho 2
+            run: python tools/check_du_mqtt.py
+            paho: ">=2,<3"
+          - name: API
+            run: python tools/check_du_api.py
+          - name: Pocket ID apps
+            run: python tools/check_pocketid_app.py
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q flask authlib requests
+      - if: matrix.paho
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mosquitto
+          sudo cp /usr/sbin/mosquitto /usr/local/bin/        # AppArmor holds the packaged one to /etc/mosquitto
+          pip install -q "paho-mqtt${{ matrix.paho }}"
+      - if: matrix.browser
+        run: |
+          npm install -g --silent playwright
+          npx playwright install --with-deps chromium
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+      - run: ${{ matrix.run }}
